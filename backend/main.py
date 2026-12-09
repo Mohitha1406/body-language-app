@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import tempfile
 import os
+import math
 import urllib.request
 import base64
 from typing import Optional
@@ -35,6 +36,15 @@ def analyze_video(video_path):
     cap = cv2.VideoCapture(video_path)
     cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
 
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    if not math.isfinite(fps) or fps <= 0:
+        fps = 30.0
+
+    step = max(1, round(fps / 5))
+    total_frames = cap.get(cv2.CAP_PROP_FRAME_COUNT)
+    if math.isfinite(total_frames) and total_frames > 0:
+        step = max(step, math.ceil(total_frames / 50))
+
     posture_scores = []
     head_stability = []
     gesture_counts = []
@@ -45,19 +55,30 @@ def analyze_video(video_path):
     base_options = python.BaseOptions(model_asset_path=MODEL_PATH)
     options = vision.PoseLandmarkerOptions(
         base_options=base_options,
-        output_segmentation_masks=False
+        output_segmentation_masks=False,
+        min_pose_detection_confidence=0.3,
+        min_pose_presence_confidence=0.3,
+        min_tracking_confidence=0.3,
     )
 
     with vision.PoseLandmarker.create_from_options(options) as landmarker:
         while cap.isOpened():
+            if total_processed >= 50:
+                break
             ret, frame = cap.read()
             if not ret:
                 break
-            frame_count += 1
-            if frame_count % 3 != 0:
+            if frame_count % step != 0:
+                frame_count += 1
                 continue
+            frame_count += 1
 
             total_processed += 1
+            h, w = frame.shape[:2]
+            if w > 640:
+                new_h = max(1, int(round(h * (640.0 / w))))
+                frame = cv2.resize(frame, (640, new_h), interpolation=cv2.INTER_AREA)
+
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
             result = landmarker.detect(mp_image)

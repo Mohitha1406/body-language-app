@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
-import 'otp_verification_screen.dart';
 import 'reset_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -112,8 +111,21 @@ class _LoginScreenState extends State<LoginScreen> {
           password: password,
         );
 
-        if (response.user != null) {
+        if (response.session != null) {
+          final userId = (response.user ?? response.session!.user).id;
+          try {
+            await supabase.from('profiles').insert({
+              'id': userId,
+              'name': name,
+              'email': email,
+              'phone': phone,
+            });
+          } catch (_) {
+            // Handle insert exception gracefully
+          }
+
           final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool('is_logged_in', true);
           await prefs.setString('user_name', name);
           await prefs.setString('user_email', email);
           await prefs.setString('user_phone', phone);
@@ -121,13 +133,12 @@ class _LoginScreenState extends State<LoginScreen> {
           if (mounted) {
             Navigator.pushReplacement(
               context,
-              MaterialPageRoute(
-                  builder: (_) => OtpVerificationScreen(
-                        email: email,
-                        name: name,
-                        phone: phone,
-                      )),
+              MaterialPageRoute(builder: (_) => const MainScreen()),
             );
+          }
+        } else {
+          if (mounted) {
+            setState(() => _error = 'Signup needs email confirmation to be disabled in Supabase');
           }
         }
       }

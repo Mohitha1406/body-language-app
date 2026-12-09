@@ -98,7 +98,7 @@ class _CameraScreenState extends State<CameraScreen> {
       }
       _controller = CameraController(
         _cameras![0],
-        ResolutionPreset.high,
+        ResolutionPreset.medium,
         enableAudio: true,
       );
       await _controller!.initialize();
