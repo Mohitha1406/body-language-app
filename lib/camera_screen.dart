@@ -118,25 +118,48 @@ class _CameraScreenState extends State<CameraScreen> {
 
   Future<Map<String, dynamic>> _analyzeWithAI(XFile videoFile) async {
     final uri = Uri.parse('$kBackendBaseUrl/analyze');
-    final request = http.MultipartRequest('POST', uri);
     final bytes = await videoFile.readAsBytes();
-    request.files.add(
-      http.MultipartFile.fromBytes(
-        'video',
-        bytes,
-        filename: 'video.mp4',
-      ),
-    );
 
-    final response =
-        await request.send().timeout(const Duration(seconds: 120));
-    final body = await response.stream.bytesToString();
-
-    if (response.statusCode == 200) {
-      return jsonDecode(body);
-    } else {
-      throw Exception('Server returned status code ${response.statusCode}');
+    String filename = 'video.mp4';
+    final lowerName = videoFile.name.toLowerCase();
+    final lowerMime = (videoFile.mimeType ?? '').toLowerCase();
+    if (lowerMime.contains('webm') || lowerName.endsWith('.webm')) {
+      filename = 'video.webm';
+    } else if (lowerName.endsWith('.mov') || lowerMime.contains('quicktime')) {
+      filename = 'video.mov';
+    } else if (lowerName.contains('.')) {
+      filename = videoFile.name;
     }
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+      try {
+        final request = http.MultipartRequest('POST', uri);
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'video',
+            bytes,
+            filename: filename,
+          ),
+        );
+
+        final response =
+            await request.send().timeout(const Duration(seconds: 120));
+        final body = await response.stream.bytesToString();
+
+        if (response.statusCode == 200) {
+          return jsonDecode(body);
+        } else {
+          throw Exception('Server returned status code ${response.statusCode}: $body');
+        }
+      } catch (e) {
+        if (attempt == 0 && e is http.ClientException) {
+          await Future.delayed(const Duration(seconds: 2));
+          continue;
+        }
+        rethrow;
+      }
+    }
+    throw Exception('Analysis failed after retry');
   }
 
   List<String> _getFeedback(double score) {

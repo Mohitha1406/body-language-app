@@ -1,5 +1,6 @@
 from fastapi import FastAPI, File, UploadFile, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
@@ -8,6 +9,7 @@ import numpy as np
 import tempfile
 import os
 import math
+import traceback
 import urllib.request
 import base64
 from typing import Optional
@@ -17,12 +19,24 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-MODEL_PATH = "pose_landmarker.task"
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    traceback.print_exc()
+    return JSONResponse(
+        status_code=500,
+        content={"detail": str(exc)},
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
+
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "pose_landmarker.task")
 if not os.path.exists(MODEL_PATH):
     print("Downloading pose model...")
     urllib.request.urlretrieve(
@@ -31,10 +45,14 @@ if not os.path.exists(MODEL_PATH):
     )
     print("Model downloaded.")
 
+with open(MODEL_PATH, "rb") as _model_file:
+    MODEL_BYTES = _model_file.read()
+
 
 def analyze_video(video_path):
     cap = cv2.VideoCapture(video_path)
-    cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
+    if hasattr(cv2, "CAP_PROP_ORIENTATION_AUTO"):
+        cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
 
     fps = cap.get(cv2.CAP_PROP_FPS)
     if not math.isfinite(fps) or fps <= 0:
@@ -52,7 +70,10 @@ def analyze_video(video_path):
     frame_count = 0
     total_processed = 0
 
-    base_options = python.BaseOptions(model_asset_path=MODEL_PATH)
+    base_options = python.BaseOptions(
+        model_asset_buffer=MODEL_BYTES,
+        delegate=python.BaseOptions.Delegate.CPU,
+    )
     options = vision.PoseLandmarkerOptions(
         base_options=base_options,
         output_segmentation_masks=False,
@@ -66,7 +87,7 @@ def analyze_video(video_path):
             if total_processed >= 50:
                 break
             ret, frame = cap.read()
-            if not ret:
+            if not ret or frame is None:
                 break
             if frame_count % step != 0:
                 frame_count += 1
@@ -79,7 +100,7 @@ def analyze_video(video_path):
                 new_h = max(1, int(round(h * (640.0 / w))))
                 frame = cv2.resize(frame, (640, new_h), interpolation=cv2.INTER_AREA)
 
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            rgb = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
             mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
             result = landmarker.detect(mp_image)
 
@@ -119,12 +140,12 @@ def analyze_video(video_path):
             ]
         }
 
-    posture = np.mean(posture_scores) * 100
-    head = np.mean(head_stability) * 100 if head_stability else 50.0
-    gesture_ratio = np.mean(gesture_counts) * 100
+    posture = float(np.mean(posture_scores) * 100)
+    head = float(np.mean(head_stability) * 100) if head_stability else 50.0
+    gesture_ratio = float(np.mean(gesture_counts) * 100)
 
     confidence = (posture * 0.4) + (head * 0.3) + (gesture_ratio * 0.3)
-    confidence = round(min(max(confidence, 10), 98), 1)
+    confidence = float(round(min(max(confidence, 10), 98), 1))
 
     tips = []
     if posture < 60:
@@ -191,13 +212,25 @@ async def analyze(request: Request, video: Optional[UploadFile] = File(None)):
             ]
         }
 
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".mp4") as tmp:
+    suffix = ".mp4"
+    if video is not None and video.filename:
+        ext = os.path.splitext(video.filename)[1].lower()
+        if ext in {".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v"}:
+            suffix = ext
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp.write(video_bytes)
         tmp_path = tmp.name
 
     try:
         result = analyze_video(tmp_path)
         return result
+    except Exception as e:
+        traceback.print_exc()
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Video analysis error: {e}"},
+        )
     finally:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
