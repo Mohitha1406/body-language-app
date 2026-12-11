@@ -72,6 +72,38 @@ def _get_landmarker():
     return _landmarker_instance
 
 
+def _process_frame(frame, landmarker, posture_scores, head_stability, gesture_counts, prev_nose_y):
+    h, w = frame.shape[:2]
+    if w > 384:
+        new_h = max(1, int(round(h * (384.0 / w))))
+        frame = cv2.resize(frame, (384, new_h), interpolation=cv2.INTER_AREA)
+
+    rgb = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+    result = landmarker.detect(mp_image)
+
+    if result.pose_landmarks and len(result.pose_landmarks) > 0:
+        lm = result.pose_landmarks[0]
+        left_shoulder = lm[11]
+        right_shoulder = lm[12]
+        shoulder_diff = abs(left_shoulder.y - right_shoulder.y)
+        posture_score = max(0, 1 - shoulder_diff * 10)
+        posture_scores.append(posture_score)
+
+        nose = lm[0]
+        if prev_nose_y is not None:
+            movement = abs(nose.y - prev_nose_y)
+            head_stability.append(max(0, 1 - movement * 20))
+        prev_nose_y = nose.y
+
+        left_wrist = lm[15]
+        right_wrist = lm[16]
+        wrists_visible = (left_wrist.visibility > 0.5) or (right_wrist.visibility > 0.5)
+        gesture_counts.append(1 if wrists_visible else 0)
+
+    return prev_nose_y
+
+
 def analyze_video(video_path):
     cap = cv2.VideoCapture(video_path)
     if hasattr(cv2, "CAP_PROP_ORIENTATION_AUTO"):
@@ -97,49 +129,43 @@ def analyze_video(video_path):
     try:
         with _landmarker_lock:
             landmarker = _get_landmarker()
-            while cap.isOpened():
-                if total_processed >= max_analyzed:
-                    break
-                grabbed = cap.grab()
-                if not grabbed:
-                    break
-                if frame_count % step != 0:
+            use_seek = math.isfinite(total_frames) and 300 < total_frames < 1000000
+            if use_seek:
+                for target_idx in range(0, int(total_frames), step):
+                    if total_processed >= max_analyzed:
+                        break
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, target_idx)
+                    ret, frame = cap.read()
+                    if not ret or frame is None:
+                        continue
+                    total_processed += 1
+                    prev_nose_y = _process_frame(
+                        frame, landmarker, posture_scores, head_stability, gesture_counts, prev_nose_y
+                    )
+                if total_processed == 0:
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    use_seek = False
+
+            if not use_seek:
+                while cap.isOpened():
+                    if total_processed >= max_analyzed:
+                        break
+                    grabbed = cap.grab()
+                    if not grabbed:
+                        break
+                    if frame_count % step != 0:
+                        frame_count += 1
+                        continue
                     frame_count += 1
-                    continue
-                frame_count += 1
 
-                ret, frame = cap.retrieve()
-                if not ret or frame is None:
-                    break
+                    ret, frame = cap.retrieve()
+                    if not ret or frame is None:
+                        break
 
-                total_processed += 1
-                h, w = frame.shape[:2]
-                if w > 384:
-                    new_h = max(1, int(round(h * (384.0 / w))))
-                    frame = cv2.resize(frame, (384, new_h), interpolation=cv2.INTER_AREA)
-
-                rgb = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-                result = landmarker.detect(mp_image)
-
-                if result.pose_landmarks and len(result.pose_landmarks) > 0:
-                    lm = result.pose_landmarks[0]
-                    left_shoulder = lm[11]
-                    right_shoulder = lm[12]
-                    shoulder_diff = abs(left_shoulder.y - right_shoulder.y)
-                    posture_score = max(0, 1 - shoulder_diff * 10)
-                    posture_scores.append(posture_score)
-
-                    nose = lm[0]
-                    if prev_nose_y is not None:
-                        movement = abs(nose.y - prev_nose_y)
-                        head_stability.append(max(0, 1 - movement * 20))
-                    prev_nose_y = nose.y
-
-                    left_wrist = lm[15]
-                    right_wrist = lm[16]
-                    wrists_visible = (left_wrist.visibility > 0.5) or (right_wrist.visibility > 0.5)
-                    gesture_counts.append(1 if wrists_visible else 0)
+                    total_processed += 1
+                    prev_nose_y = _process_frame(
+                        frame, landmarker, posture_scores, head_stability, gesture_counts, prev_nose_y
+                    )
     finally:
         cap.release()
         gc.collect()

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -174,7 +175,7 @@ class _CameraScreenState extends State<CameraScreen> {
 
   Future<Map<String, dynamic>> _analyzeWithAI(XFile videoFile) async {
     final uri = Uri.parse('$kBackendBaseUrl/analyze');
-    final bytes = await videoFile.readAsBytes();
+    List<int>? cachedBytes;
 
     String filename = 'video.mp4';
     final lowerName = videoFile.name.toLowerCase();
@@ -187,19 +188,37 @@ class _CameraScreenState extends State<CameraScreen> {
       filename = videoFile.name;
     }
 
-    for (int attempt = 0; attempt < 3; attempt++) {
+    // Wake server quickly if sleeping before uploading video bytes
+    try {
+      await http
+          .get(Uri.parse('$kBackendBaseUrl/'))
+          .timeout(const Duration(seconds: 25));
+    } catch (_) {}
+
+    for (int attempt = 0; attempt < 2; attempt++) {
       try {
         final request = http.MultipartRequest('POST', uri);
-        request.files.add(
-          http.MultipartFile.fromBytes(
-            'video',
-            bytes,
-            filename: filename,
-          ),
-        );
+        if (!kIsWeb && videoFile.path.isNotEmpty) {
+          request.files.add(
+            await http.MultipartFile.fromPath(
+              'video',
+              videoFile.path,
+              filename: filename,
+            ),
+          );
+        } else {
+          cachedBytes ??= await videoFile.readAsBytes();
+          request.files.add(
+            http.MultipartFile.fromBytes(
+              'video',
+              cachedBytes,
+              filename: filename,
+            ),
+          );
+        }
 
         final response =
-            await request.send().timeout(const Duration(seconds: 120));
+            await request.send().timeout(const Duration(seconds: 60));
         final body = await response.stream.bytesToString();
 
         if (response.statusCode == 200) {
@@ -207,16 +226,16 @@ class _CameraScreenState extends State<CameraScreen> {
         } else if ((response.statusCode == 502 ||
                 response.statusCode == 503 ||
                 response.statusCode == 504) &&
-            attempt < 2) {
-          await Future.delayed(Duration(seconds: 2 + attempt * 2));
+            attempt == 0) {
+          await Future.delayed(const Duration(seconds: 2));
           continue;
         } else {
           throw Exception('Server returned status code ${response.statusCode}: $body');
         }
       } catch (e) {
-        if (attempt < 2 &&
+        if (attempt == 0 &&
             (e is http.ClientException || e is TimeoutException)) {
-          await Future.delayed(Duration(seconds: 2 + attempt * 2));
+          await Future.delayed(const Duration(seconds: 2));
           continue;
         }
         rethrow;

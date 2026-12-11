@@ -104,8 +104,15 @@ class HistoryScreen extends StatefulWidget {
     final prefs = await SharedPreferences.getInstance();
     User? user;
     try {
-      user = Supabase.instance.client.auth.currentUser;
-    } catch (_) {}
+      final res = await Supabase.instance.client.auth
+          .getUser()
+          .timeout(const Duration(seconds: 8));
+      user = res.user;
+    } catch (_) {
+      try {
+        user = Supabase.instance.client.auth.currentUser;
+      } catch (_) {}
+    }
     if (user == null) return;
 
     // 1. Merge local user-keyed sessions + any active legacy sessions + Supabase userMetadata sessions
@@ -239,6 +246,7 @@ class HistoryScreen extends StatefulWidget {
       }
     }
 
+    await restoreSessionsForCurrentUser();
     final sessions = await getAllSessions();
     final now = DateTime.now();
     final sessionMap = <String, dynamic>{
@@ -282,15 +290,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _loadSessions() async {
+    await HistoryScreen.restoreSessionsForCurrentUser();
     final prefs = await SharedPreferences.getInstance();
     final List<String> raw =
         prefs.getStringList('sessions') ?? [];
-    setState(() {
-      _sessions = raw
-          .map((s) => jsonDecode(s) as Map<String, dynamic>)
-          .toList();
-      _loading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _sessions = raw
+            .map((s) => jsonDecode(s) as Map<String, dynamic>)
+            .toList();
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _deleteSession(int index) async {

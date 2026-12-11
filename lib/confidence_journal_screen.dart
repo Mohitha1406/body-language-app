@@ -21,6 +21,7 @@ class _ConfidenceJournalScreenState extends State<ConfidenceJournalScreen> {
   }
 
   Future<void> _loadJournalEntries() async {
+    await HistoryScreen.restoreSessionsForCurrentUser();
     final sessions = await HistoryScreen.getAllSessions();
     final standalone = await HistoryScreen.getStandaloneNotes();
 
@@ -231,20 +232,13 @@ class _ConfidenceJournalScreenState extends State<ConfidenceJournalScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_comment_rounded),
-            tooltip: 'Add Note',
-            onPressed: () => _showAddOrEditDialog(),
-          ),
-        ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
         onPressed: () => _showAddOrEditDialog(),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Add Note'),
+        tooltip: 'Add Note',
+        child: const Icon(Icons.add),
       ),
       body: _loading
           ? Center(child: CircularProgressIndicator(color: primaryColor))
@@ -266,7 +260,7 @@ class _ConfidenceJournalScreenState extends State<ConfidenceJournalScreen> {
                         ),
                         const SizedBox(height: 20),
                         Text(
-                          'Add notes to your sessions or write reflections to build your confidence journal.',
+                          'Tap + to add your confidence journal notes.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 16,
@@ -275,21 +269,6 @@ class _ConfidenceJournalScreenState extends State<ConfidenceJournalScreen> {
                                 : const Color(0xFF6B7280),
                             height: 1.4,
                           ),
-                        ),
-                        const SizedBox(height: 20),
-                        ElevatedButton.icon(
-                          onPressed: () => _showAddOrEditDialog(),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: primaryColor,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add First Note'),
                         ),
                       ],
                     ),

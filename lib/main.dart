@@ -2052,7 +2052,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _syncAndLoad();
+  }
+
+  Future<void> _syncAndLoad() async {
+    await HistoryScreen.restoreSessionsForCurrentUser();
+    await _loadData();
   }
 
   @override
