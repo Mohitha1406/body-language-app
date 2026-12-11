@@ -9,6 +9,8 @@ import numpy as np
 import tempfile
 import os
 import math
+import gc
+import threading
 import traceback
 import urllib.request
 import base64
@@ -48,6 +50,27 @@ if not os.path.exists(MODEL_PATH):
 with open(MODEL_PATH, "rb") as _model_file:
     MODEL_BYTES = _model_file.read()
 
+_landmarker_lock = threading.Lock()
+_landmarker_instance = None
+
+
+def _get_landmarker():
+    global _landmarker_instance
+    if _landmarker_instance is None:
+        base_options = python.BaseOptions(
+            model_asset_buffer=MODEL_BYTES,
+            delegate=python.BaseOptions.Delegate.CPU,
+        )
+        options = vision.PoseLandmarkerOptions(
+            base_options=base_options,
+            output_segmentation_masks=False,
+            min_pose_detection_confidence=0.3,
+            min_pose_presence_confidence=0.3,
+            min_tracking_confidence=0.3,
+        )
+        _landmarker_instance = vision.PoseLandmarker.create_from_options(options)
+    return _landmarker_instance
+
 
 def analyze_video(video_path):
     cap = cv2.VideoCapture(video_path)
@@ -58,10 +81,11 @@ def analyze_video(video_path):
     if not math.isfinite(fps) or fps <= 0:
         fps = 30.0
 
-    step = max(1, round(fps / 5))
+    max_analyzed = 15
+    step = max(1, round(fps / 4))
     total_frames = cap.get(cv2.CAP_PROP_FRAME_COUNT)
     if math.isfinite(total_frames) and total_frames > 0:
-        step = max(step, math.ceil(total_frames / 50))
+        step = max(step, math.ceil(total_frames / max_analyzed))
 
     posture_scores = []
     head_stability = []
@@ -70,60 +94,55 @@ def analyze_video(video_path):
     frame_count = 0
     total_processed = 0
 
-    base_options = python.BaseOptions(
-        model_asset_buffer=MODEL_BYTES,
-        delegate=python.BaseOptions.Delegate.CPU,
-    )
-    options = vision.PoseLandmarkerOptions(
-        base_options=base_options,
-        output_segmentation_masks=False,
-        min_pose_detection_confidence=0.3,
-        min_pose_presence_confidence=0.3,
-        min_tracking_confidence=0.3,
-    )
-
-    with vision.PoseLandmarker.create_from_options(options) as landmarker:
-        while cap.isOpened():
-            if total_processed >= 50:
-                break
-            ret, frame = cap.read()
-            if not ret or frame is None:
-                break
-            if frame_count % step != 0:
+    try:
+        with _landmarker_lock:
+            landmarker = _get_landmarker()
+            while cap.isOpened():
+                if total_processed >= max_analyzed:
+                    break
+                grabbed = cap.grab()
+                if not grabbed:
+                    break
+                if frame_count % step != 0:
+                    frame_count += 1
+                    continue
                 frame_count += 1
-                continue
-            frame_count += 1
 
-            total_processed += 1
-            h, w = frame.shape[:2]
-            if w > 640:
-                new_h = max(1, int(round(h * (640.0 / w))))
-                frame = cv2.resize(frame, (640, new_h), interpolation=cv2.INTER_AREA)
+                ret, frame = cap.retrieve()
+                if not ret or frame is None:
+                    break
 
-            rgb = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-            result = landmarker.detect(mp_image)
+                total_processed += 1
+                h, w = frame.shape[:2]
+                if w > 384:
+                    new_h = max(1, int(round(h * (384.0 / w))))
+                    frame = cv2.resize(frame, (384, new_h), interpolation=cv2.INTER_AREA)
 
-            if result.pose_landmarks and len(result.pose_landmarks) > 0:
-                lm = result.pose_landmarks[0]
-                left_shoulder = lm[11]
-                right_shoulder = lm[12]
-                shoulder_diff = abs(left_shoulder.y - right_shoulder.y)
-                posture_score = max(0, 1 - shoulder_diff * 10)
-                posture_scores.append(posture_score)
+                rgb = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+                result = landmarker.detect(mp_image)
 
-                nose = lm[0]
-                if prev_nose_y is not None:
-                    movement = abs(nose.y - prev_nose_y)
-                    head_stability.append(max(0, 1 - movement * 20))
-                prev_nose_y = nose.y
+                if result.pose_landmarks and len(result.pose_landmarks) > 0:
+                    lm = result.pose_landmarks[0]
+                    left_shoulder = lm[11]
+                    right_shoulder = lm[12]
+                    shoulder_diff = abs(left_shoulder.y - right_shoulder.y)
+                    posture_score = max(0, 1 - shoulder_diff * 10)
+                    posture_scores.append(posture_score)
 
-                left_wrist = lm[15]
-                right_wrist = lm[16]
-                wrists_visible = (left_wrist.visibility > 0.5) or (right_wrist.visibility > 0.5)
-                gesture_counts.append(1 if wrists_visible else 0)
+                    nose = lm[0]
+                    if prev_nose_y is not None:
+                        movement = abs(nose.y - prev_nose_y)
+                        head_stability.append(max(0, 1 - movement * 20))
+                    prev_nose_y = nose.y
 
-    cap.release()
+                    left_wrist = lm[15]
+                    right_wrist = lm[16]
+                    wrists_visible = (left_wrist.visibility > 0.5) or (right_wrist.visibility > 0.5)
+                    gesture_counts.append(1 if wrists_visible else 0)
+    finally:
+        cap.release()
+        gc.collect()
 
     if not posture_scores:
         return {
@@ -221,6 +240,7 @@ async def analyze(request: Request, video: Optional[UploadFile] = File(None)):
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp.write(video_bytes)
         tmp_path = tmp.name
+    del video_bytes
 
     try:
         result = analyze_video(tmp_path)

@@ -3,6 +3,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'theme_provider.dart';
+import 'history_screen.dart';
 
 class ResultsScreen extends StatefulWidget {
   final double confidenceScore;
@@ -60,14 +61,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
   }
 
   Future<void> _updateNote(String note) async {
-    final prefs = await SharedPreferences.getInstance();
-    final List<String> raw = prefs.getStringList('sessions') ?? [];
-    if (raw.isNotEmpty) {
-      final Map<String, dynamic> firstSession =
-          jsonDecode(raw.first) as Map<String, dynamic>;
-      firstSession['note'] = note;
-      raw[0] = jsonEncode(firstSession);
-      await prefs.setStringList('sessions', raw);
+    final sessions = await HistoryScreen.getAllSessions();
+    if (sessions.isNotEmpty) {
+      sessions[0]['note'] = note;
+      await HistoryScreen.saveAllSessions(sessions);
     }
   }
 
@@ -76,14 +73,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
       _userRating = stars;
     });
 
-    final prefs = await SharedPreferences.getInstance();
-    final List<String> raw = prefs.getStringList('sessions') ?? [];
-    if (raw.isNotEmpty) {
-      final Map<String, dynamic> firstSession =
-          jsonDecode(raw.first) as Map<String, dynamic>;
-      firstSession['rating'] = stars;
-      raw[0] = jsonEncode(firstSession);
-      await prefs.setStringList('sessions', raw);
+    final sessions = await HistoryScreen.getAllSessions();
+    if (sessions.isNotEmpty) {
+      sessions[0]['rating'] = stars;
+      await HistoryScreen.saveAllSessions(sessions);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Saved $stars-star session rating!')),

@@ -41,6 +41,9 @@ void main() async {
   final prefs = await SharedPreferences.getInstance();
   final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
   final hasSeenOnboarding = prefs.getBool('has_seen_onboarding') ?? false;
+  if (isLoggedIn) {
+    await HistoryScreen.restoreSessionsForCurrentUser();
+  }
 
   final themeProvider = await ThemeProvider.create();
   await NotificationService.init();
@@ -146,9 +149,8 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   Future<void> _logout() async {
+    await HistoryScreen.prepareForLogout();
     await Supabase.instance.client.auth.signOut();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
     if (mounted) {
       Navigator.pushAndRemoveUntil(
         context,
@@ -1230,19 +1232,83 @@ class SessionDetailScreen extends StatelessWidget {
     );
 
     if (confirm == true) {
-      final prefs = await SharedPreferences.getInstance();
-      final List<String> raw = prefs.getStringList('sessions') ?? [];
-      raw.removeWhere((s) {
-        final Map<String, dynamic> decoded = jsonDecode(s);
-        return decoded['date'] == session['date'] &&
-            decoded['time'] == session['time'];
-      });
-      await prefs.setStringList('sessions', raw);
+      final sessions = await HistoryScreen.getAllSessions();
+      sessions.removeWhere((decoded) =>
+          (session['id'] != null && decoded['id'] == session['id']) ||
+          (decoded['date'] == session['date'] &&
+              decoded['time'] == session['time']));
+      await HistoryScreen.saveAllSessions(sessions);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Session deleted')),
         );
         Navigator.pop(context, true);
+      }
+    }
+  }
+
+  Future<void> _editSessionNote(BuildContext context) async {
+    final primaryColor = AppThemeProvider.of(context).primaryColor;
+    final controller =
+        TextEditingController(text: session['note']?.toString() ?? '');
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          (session['note']?.toString().trim().isNotEmpty ?? false)
+              ? 'Edit Session Note'
+              : 'Add Session Note',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        content: TextField(
+          controller: controller,
+          maxLines: 4,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: 'Write a note about this practice session...',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primaryColor,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+
+    if (updated == null) return;
+    final sessions = await HistoryScreen.getAllSessions();
+    final idx = sessions.indexWhere((decoded) =>
+        (session['id'] != null && decoded['id'] == session['id']) ||
+        (decoded['date'] == session['date'] &&
+            decoded['time'] == session['time']));
+    if (idx != -1) {
+      if (updated.isEmpty) {
+        sessions[idx].remove('note');
+        session.remove('note');
+      } else {
+        sessions[idx]['note'] = updated;
+        session['note'] = updated;
+      }
+      await HistoryScreen.saveAllSessions(sessions);
+      if (context.mounted) {
+        (context as Element).markNeedsBuild();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Session note saved!')),
+        );
       }
     }
   }
@@ -1467,55 +1533,73 @@ class SessionDetailScreen extends StatelessWidget {
                 ],
               ),
             ),
-            if (session['note'] != null &&
-                session['note'].toString().isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                        color: Colors.black.withOpacity(0.05),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2)),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.edit_note_rounded,
-                            color: primaryColor, size: 22),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Session Note',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF1A1A2E),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      session['note'].toString(),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? Colors.white70 : Colors.black87,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                      color: Colors.black.withOpacity(0.05),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2)),
+                ],
               ),
-            ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.edit_note_rounded,
+                              color: primaryColor, size: 22),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Session Note',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF1A1A2E),
+                            ),
+                          ),
+                        ],
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _editSessionNote(context),
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: Text(
+                          (session['note'] != null &&
+                                  session['note'].toString().trim().isNotEmpty)
+                              ? 'Edit'
+                              : 'Add Note',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    (session['note'] != null &&
+                            session['note'].toString().trim().isNotEmpty)
+                        ? session['note'].toString()
+                        : 'No note added yet. Tap Add Note to save a reflection.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: (session['note'] != null &&
+                              session['note'].toString().trim().isNotEmpty)
+                          ? (isDark ? Colors.white70 : Colors.black87)
+                          : Colors.grey,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

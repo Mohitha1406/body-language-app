@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
+import 'history_screen.dart';
 import 'reset_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -96,6 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
           if (profile['phone'] != null) {
             await prefs.setString('user_phone', profile['phone'].toString());
           }
+          await HistoryScreen.restoreSessionsForCurrentUser();
 
           if (mounted) {
             Navigator.pushReplacement(
@@ -129,6 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
           await prefs.setString('user_name', name);
           await prefs.setString('user_email', email);
           await prefs.setString('user_phone', phone);
+          await HistoryScreen.restoreSessionsForCurrentUser();
 
           if (mounted) {
             Navigator.pushReplacement(

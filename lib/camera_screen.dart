@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'results_screen.dart';
@@ -62,7 +63,16 @@ class _CameraScreenState extends State<CameraScreen> {
   void initState() {
     super.initState();
     _currentPrompt = _casualPrompts[Random().nextInt(_casualPrompts.length)];
+    _warmUpBackend();
     _initCamera();
+  }
+
+  void _warmUpBackend() {
+    http
+        .get(Uri.parse('$kBackendBaseUrl/'))
+        .timeout(const Duration(seconds: 60))
+        .then((_) {})
+        .catchError((_) {});
   }
 
   void _shufflePrompt() {
@@ -177,7 +187,7 @@ class _CameraScreenState extends State<CameraScreen> {
       filename = videoFile.name;
     }
 
-    for (int attempt = 0; attempt < 2; attempt++) {
+    for (int attempt = 0; attempt < 3; attempt++) {
       try {
         final request = http.MultipartRequest('POST', uri);
         request.files.add(
@@ -194,12 +204,19 @@ class _CameraScreenState extends State<CameraScreen> {
 
         if (response.statusCode == 200) {
           return jsonDecode(body);
+        } else if ((response.statusCode == 502 ||
+                response.statusCode == 503 ||
+                response.statusCode == 504) &&
+            attempt < 2) {
+          await Future.delayed(Duration(seconds: 2 + attempt * 2));
+          continue;
         } else {
           throw Exception('Server returned status code ${response.statusCode}: $body');
         }
       } catch (e) {
-        if (attempt == 0 && e is http.ClientException) {
-          await Future.delayed(const Duration(seconds: 2));
+        if (attempt < 2 &&
+            (e is http.ClientException || e is TimeoutException)) {
+          await Future.delayed(Duration(seconds: 2 + attempt * 2));
           continue;
         }
         rethrow;

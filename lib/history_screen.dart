@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -12,6 +13,207 @@ class HistoryScreen extends StatefulWidget {
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
+
+  static String? _currentUserKeySuffix() {
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user != null) return user.id;
+    } catch (_) {}
+    return null;
+  }
+
+  static String _sessionKeyForUser(String userId) => 'sessions_$userId';
+  static String _journalKeyForUser(String userId) => 'journal_notes_$userId';
+
+  static Map<String, dynamic> _stripLocalOnlyFields(Map<String, dynamic> s) {
+    final copy = Map<String, dynamic>.from(s);
+    copy.remove('video_path');
+    return copy;
+  }
+
+  static String _sessionDedupKey(Map<String, dynamic> s) {
+    if (s['id'] != null && s['id'].toString().isNotEmpty) {
+      return s['id'].toString();
+    }
+    return '${s['date'] ?? ''}_${s['time'] ?? ''}_${s['score'] ?? ''}_${s['duration'] ?? ''}';
+  }
+
+  static Future<void> saveAllSessions(List<Map<String, dynamic>> sessions) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = sessions.map((s) => jsonEncode(s)).toList();
+    await prefs.setStringList('sessions', encoded);
+
+    final userId = _currentUserKeySuffix();
+    if (userId != null) {
+      await prefs.setStringList(_sessionKeyForUser(userId), encoded);
+      try {
+        final cloudSessions =
+            sessions.take(40).map(_stripLocalOnlyFields).toList();
+        await Supabase.instance.client.auth.updateUser(
+          UserAttributes(data: {'sessions': cloudSessions}),
+        );
+      } catch (e) {
+        debugPrint('Cloud session sync skipped: $e');
+      }
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> getAllSessions() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList('sessions') ?? [];
+    final list = <Map<String, dynamic>>[];
+    for (final s in raw) {
+      try {
+        list.add(jsonDecode(s) as Map<String, dynamic>);
+      } catch (_) {}
+    }
+    return list;
+  }
+
+  static Future<void> saveStandaloneNotes(List<Map<String, dynamic>> notes) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = notes.map((n) => jsonEncode(n)).toList();
+    await prefs.setStringList('journal_notes', encoded);
+
+    final userId = _currentUserKeySuffix();
+    if (userId != null) {
+      await prefs.setStringList(_journalKeyForUser(userId), encoded);
+      try {
+        await Supabase.instance.client.auth.updateUser(
+          UserAttributes(data: {'journal_notes': notes.take(50).toList()}),
+        );
+      } catch (e) {
+        debugPrint('Cloud journal sync skipped: $e');
+      }
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> getStandaloneNotes() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList('journal_notes') ?? [];
+    final list = <Map<String, dynamic>>[];
+    for (final s in raw) {
+      try {
+        list.add(jsonDecode(s) as Map<String, dynamic>);
+      } catch (_) {}
+    }
+    return list;
+  }
+
+  static Future<void> restoreSessionsForCurrentUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    User? user;
+    try {
+      user = Supabase.instance.client.auth.currentUser;
+    } catch (_) {}
+    if (user == null) return;
+
+    // 1. Merge local user-keyed sessions + any active legacy sessions + Supabase userMetadata sessions
+    final merged = <String, Map<String, dynamic>>{};
+
+    void addList(List<dynamic> items) {
+      for (final item in items) {
+        if (item is Map) {
+          final m = Map<String, dynamic>.from(item);
+          merged[_sessionDedupKey(m)] = m;
+        }
+      }
+    }
+
+    final cloudRaw = user.userMetadata?['sessions'];
+    if (cloudRaw is List) {
+      addList(cloudRaw);
+    }
+
+    final userLocalRaw = prefs.getStringList(_sessionKeyForUser(user.id)) ?? [];
+    for (final s in userLocalRaw) {
+      try {
+        final m = jsonDecode(s) as Map<String, dynamic>;
+        merged[_sessionDedupKey(m)] = m;
+      } catch (_) {}
+    }
+
+    final activeRaw = prefs.getStringList('sessions') ?? [];
+    for (final s in activeRaw) {
+      try {
+        final m = jsonDecode(s) as Map<String, dynamic>;
+        final key = _sessionDedupKey(m);
+        if (!merged.containsKey(key)) {
+          merged[key] = m;
+        }
+      } catch (_) {}
+    }
+
+    final restoredSessions = merged.values.toList()
+      ..sort((a, b) {
+        final ta = (a['timestamp'] as num?)?.toInt() ?? 0;
+        final tb = (b['timestamp'] as num?)?.toInt() ?? 0;
+        return tb.compareTo(ta);
+      });
+
+    final encodedSessions = restoredSessions.map((s) => jsonEncode(s)).toList();
+    await prefs.setStringList('sessions', encodedSessions);
+    await prefs.setStringList(_sessionKeyForUser(user.id), encodedSessions);
+
+    // 2. Restore standalone journal notes
+    final mergedNotes = <String, Map<String, dynamic>>{};
+    final cloudNotesRaw = user.userMetadata?['journal_notes'];
+    if (cloudNotesRaw is List) {
+      for (final item in cloudNotesRaw) {
+        if (item is Map) {
+          final m = Map<String, dynamic>.from(item);
+          final k = (m['id'] ?? '${m['date']}_${m['time']}_${m['note']}').toString();
+          mergedNotes[k] = m;
+        }
+      }
+    }
+    for (final s in prefs.getStringList(_journalKeyForUser(user.id)) ?? <String>[]) {
+      try {
+        final m = jsonDecode(s) as Map<String, dynamic>;
+        final k = (m['id'] ?? '${m['date']}_${m['time']}_${m['note']}').toString();
+        mergedNotes[k] = m;
+      } catch (_) {}
+    }
+    for (final s in prefs.getStringList('journal_notes') ?? <String>[]) {
+      try {
+        final m = jsonDecode(s) as Map<String, dynamic>;
+        final k = (m['id'] ?? '${m['date']}_${m['time']}_${m['note']}').toString();
+        mergedNotes.putIfAbsent(k, () => m);
+      } catch (_) {}
+    }
+
+    final restoredNotes = mergedNotes.values.toList()
+      ..sort((a, b) {
+        final ta = (a['timestamp'] as num?)?.toInt() ?? 0;
+        final tb = (b['timestamp'] as num?)?.toInt() ?? 0;
+        return tb.compareTo(ta);
+      });
+    final encodedNotes = restoredNotes.map((n) => jsonEncode(n)).toList();
+    await prefs.setStringList('journal_notes', encodedNotes);
+    await prefs.setStringList(_journalKeyForUser(user.id), encodedNotes);
+  }
+
+  static Future<void> prepareForLogout() async {
+    final prefs = await SharedPreferences.getInstance();
+    final userId = _currentUserKeySuffix();
+    if (userId != null) {
+      final activeSessions = prefs.getStringList('sessions');
+      if (activeSessions != null) {
+        await prefs.setStringList(_sessionKeyForUser(userId), activeSessions);
+      }
+      final activeNotes = prefs.getStringList('journal_notes');
+      if (activeNotes != null) {
+        await prefs.setStringList(_journalKeyForUser(userId), activeNotes);
+      }
+    }
+    await prefs.remove('is_logged_in');
+    await prefs.remove('user_name');
+    await prefs.remove('user_email');
+    await prefs.remove('user_phone');
+    await prefs.remove('user_avatar_path');
+    await prefs.remove('sessions');
+    await prefs.remove('journal_notes');
+  }
 
   static Future<void> addSession(
     double score, {
@@ -37,11 +239,11 @@ class HistoryScreen extends StatefulWidget {
       }
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final List<String> sessions =
-        prefs.getStringList('sessions') ?? [];
+    final sessions = await getAllSessions();
     final now = DateTime.now();
     final sessionMap = <String, dynamic>{
+      'id': '${now.millisecondsSinceEpoch}',
+      'timestamp': now.millisecondsSinceEpoch,
       'date':
           '${now.day} ${_month(now.month)} ${now.year}',
       'time':
@@ -56,9 +258,8 @@ class HistoryScreen extends StatefulWidget {
     if (savedVideoPath != null) {
       sessionMap['video_path'] = savedVideoPath;
     }
-    final session = jsonEncode(sessionMap);
-    sessions.insert(0, session);
-    await prefs.setStringList('sessions', sessions);
+    sessions.insert(0, sessionMap);
+    await saveAllSessions(sessions);
   }
 
   static String _month(int m) {
@@ -118,11 +319,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
 
     if (confirm == true) {
-      final prefs = await SharedPreferences.getInstance();
-      final List<String> raw = prefs.getStringList('sessions') ?? [];
-      if (index >= 0 && index < raw.length) {
-        raw.removeAt(index);
-        await prefs.setStringList('sessions', raw);
+      final sessions = await HistoryScreen.getAllSessions();
+      if (index >= 0 && index < sessions.length) {
+        sessions.removeAt(index);
+        await HistoryScreen.saveAllSessions(sessions);
         _loadSessions();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -218,12 +418,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         );
                       },
                       onDismissed: (direction) async {
-                        final prefs = await SharedPreferences.getInstance();
-                        final List<String> raw =
-                            prefs.getStringList('sessions') ?? [];
-                        if (index >= 0 && index < raw.length) {
-                          raw.removeAt(index);
-                          await prefs.setStringList('sessions', raw);
+                        final sessions = await HistoryScreen.getAllSessions();
+                        if (index >= 0 && index < sessions.length) {
+                          sessions.removeAt(index);
+                          await HistoryScreen.saveAllSessions(sessions);
                           _loadSessions();
                         }
                       },
