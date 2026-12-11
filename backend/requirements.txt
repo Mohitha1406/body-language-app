@@ -1,6 +1,6 @@
 fastapi
 uvicorn
-mediapipe
-opencv-python-headless
+mediapipe==0.10.21
+opencv-python-headless<4.12
 python-multipart
-numpy
+numpy<2
