@@ -21,6 +21,7 @@ class CameraScreen extends StatefulWidget {
 class _CameraScreenState extends State<CameraScreen> {
   CameraController? _controller;
   List<CameraDescription>? _cameras;
+  int _selectedCameraIndex = 0;
   bool _isRecording = false;
   bool _isInitialized = false;
   bool _isLoading = true;
@@ -96,8 +97,13 @@ class _CameraScreenState extends State<CameraScreen> {
         });
         return;
       }
+      final frontIndex = _cameras!.indexWhere(
+        (camera) => camera.lensDirection == CameraLensDirection.front,
+      );
+      _selectedCameraIndex = frontIndex != -1 ? frontIndex : 0;
+
       _controller = CameraController(
-        _cameras![0],
+        _cameras![_selectedCameraIndex],
         ResolutionPreset.medium,
         enableAudio: true,
       );
@@ -113,6 +119,46 @@ class _CameraScreenState extends State<CameraScreen> {
         _errorMessage = 'Camera error: $e';
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _switchCamera() async {
+    if (_cameras == null ||
+        _cameras!.length < 2 ||
+        _isRecording ||
+        _countdown > 0 ||
+        _isAnalyzing) {
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _isInitialized = false;
+      _errorMessage = null;
+    });
+
+    try {
+      await _controller?.dispose();
+      _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras!.length;
+      _controller = CameraController(
+        _cameras![_selectedCameraIndex],
+        ResolutionPreset.medium,
+        enableAudio: true,
+      );
+      await _controller!.initialize();
+      if (mounted) {
+        setState(() {
+          _isInitialized = true;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Camera switch error: $e';
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -516,6 +562,16 @@ class _CameraScreenState extends State<CameraScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
+        actions: [
+          if (_cameras != null && _cameras!.length > 1)
+            IconButton(
+              icon: const Icon(Icons.cameraswitch_rounded),
+              tooltip: 'Switch camera',
+              onPressed: (_isRecording || _countdown > 0 || _isAnalyzing)
+                  ? null
+                  : _switchCamera,
+            ),
+        ],
       ),
       body: Column(
         children: [
