@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
-import 'package:image_picker/image_picker.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -115,7 +114,7 @@ class _CameraScreenState extends State<CameraScreen> {
 
       _controller = CameraController(
         _cameras![_selectedCameraIndex],
-        ResolutionPreset.medium,
+        ResolutionPreset.low,
         enableAudio: true,
       );
       await _controller!.initialize();
@@ -153,7 +152,7 @@ class _CameraScreenState extends State<CameraScreen> {
       _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras!.length;
       _controller = CameraController(
         _cameras![_selectedCameraIndex],
-        ResolutionPreset.medium,
+        ResolutionPreset.low,
         enableAudio: true,
       );
       await _controller!.initialize();
@@ -188,13 +187,6 @@ class _CameraScreenState extends State<CameraScreen> {
       filename = videoFile.name;
     }
 
-    // Wake server quickly if sleeping before uploading video bytes
-    try {
-      await http
-          .get(Uri.parse('$kBackendBaseUrl/'))
-          .timeout(const Duration(seconds: 25));
-    } catch (_) {}
-
     for (int attempt = 0; attempt < 2; attempt++) {
       try {
         final request = http.MultipartRequest('POST', uri);
@@ -218,8 +210,10 @@ class _CameraScreenState extends State<CameraScreen> {
         }
 
         final response =
-            await request.send().timeout(const Duration(seconds: 60));
-        final body = await response.stream.bytesToString();
+            await request.send().timeout(const Duration(seconds: 40));
+        final body = await response.stream
+            .bytesToString()
+            .timeout(const Duration(seconds: 20));
 
         if (response.statusCode == 200) {
           return jsonDecode(body);
@@ -382,98 +376,6 @@ class _CameraScreenState extends State<CameraScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error: $e')),
-        );
-      }
-    }
-  }
-
-  Future<void> _pickVideoFromGallery() async {
-    try {
-      final ImagePicker picker = ImagePicker();
-      final XFile? videoFile =
-          await picker.pickVideo(source: ImageSource.gallery);
-      if (videoFile == null) return;
-
-      setState(() {
-        _isAnalyzing = true;
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Analyzing with AI... please wait a few seconds'),
-            duration: Duration(seconds: 30),
-          ),
-        );
-      }
-
-      Map<String, dynamic> result;
-      try {
-        result = await _analyzeWithAI(videoFile);
-      } catch (e) {
-        setState(() {
-          _isAnalyzing = false;
-        });
-        if (mounted) {
-          ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Analysis failed: $e'),
-              duration: const Duration(seconds: 8),
-            ),
-          );
-        }
-        return;
-      }
-
-      final double realScore =
-          (result['confidence_score'] as num?)?.toDouble() ?? 0.0;
-      final double postureScore =
-          (result['posture_score'] as num?)?.toDouble() ?? 0.0;
-      final double headScore =
-          (result['head_stability_score'] as num?)?.toDouble() ?? 0.0;
-      final double gestureScore =
-          (result['gesture_score'] as num?)?.toDouble() ?? 0.0;
-
-      final List<String> aiTips = result['tips'] != null
-          ? List<String>.from(result['tips'])
-          : _getFeedback(realScore);
-
-      await HistoryScreen.addSession(
-        realScore,
-        postureScore: postureScore,
-        headStabilityScore: headScore,
-        gestureScore: gestureScore,
-        duration: 'Gallery Video',
-        videoPath: videoFile.path,
-      );
-      setState(() {
-        _isAnalyzing = false;
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ResultsScreen(
-              confidenceScore: realScore,
-              postureScore: postureScore,
-              headStabilityScore: headScore,
-              gestureScore: gestureScore,
-              feedback: aiTips,
-              videoPath: videoFile.path,
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      setState(() {
-        _isAnalyzing = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error selecting video: $e')),
         );
       }
     }
@@ -1074,41 +976,6 @@ class _CameraScreenState extends State<CameraScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          GestureDetector(
-                            onTap: _pickVideoFromGallery,
-                            child: Container(
-                              width: 56,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.white12
-                                    : const Color(0xFFF3F4F6),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                    color: isDark
-                                        ? Colors.white38
-                                        : const Color(0xFFD1D5DB),
-                                    width: 1.5),
-                              ),
-                              child: Icon(Icons.photo_library_rounded,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF374151),
-                                  size: 26),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text('Gallery',
-                              style: TextStyle(
-                                  color: subTextColor,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500)),
-                        ],
-                      ),
-                      const SizedBox(width: 36),
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [

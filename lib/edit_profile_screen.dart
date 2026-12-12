@@ -14,10 +14,32 @@ class EditProfileScreen extends StatefulWidget {
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _nameController = TextEditingController();
+  final _usernameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _occupationDetailController = TextEditingController();
+  final _bioController = TextEditingController();
+
+  String _occupationType = 'Studying';
+  String _practiceGoal = 'Interviews';
+  int _targetScore = 80;
   String? _imagePath;
   bool _isLoading = true;
   bool _isSaving = false;
+
+  static const List<String> _occupationOptions = [
+    'Studying',
+    'Working / Job',
+    'Job Seeker',
+    'Speaker',
+    'Other',
+  ];
+
+  static const List<String> _goalOptions = [
+    'Interviews',
+    'Public Speaking',
+    'Presentations',
+    'Daily Confidence',
+  ];
 
   @override
   void initState() {
@@ -28,19 +50,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _usernameController.dispose();
     _phoneController.dispose();
+    _occupationDetailController.dispose();
+    _bioController.dispose();
     super.dispose();
   }
 
   Future<void> _loadProfileData() async {
     final prefs = await SharedPreferences.getInstance();
     final name = prefs.getString('user_name') ?? '';
+    final username = prefs.getString('user_username') ?? '';
     final phone = prefs.getString('user_phone') ?? '';
+    final occupationType = prefs.getString('user_occupation_type') ?? 'Studying';
+    final occupationDetail = prefs.getString('user_occupation_detail') ?? '';
+    final bio = prefs.getString('user_bio') ?? '';
+    final goal = prefs.getString('user_goal') ?? 'Interviews';
+    final targetScore = prefs.getInt('user_target_score') ?? 80;
     final avatar = prefs.getString('user_avatar_path');
+
     if (mounted) {
       setState(() {
         _nameController.text = name;
+        _usernameController.text = username;
         _phoneController.text = phone;
+        _occupationType = _occupationOptions.contains(occupationType)
+            ? occupationType
+            : 'Studying';
+        _occupationDetailController.text = occupationDetail;
+        _bioController.text = bio;
+        _practiceGoal = _goalOptions.contains(goal) ? goal : 'Interviews';
+        _targetScore = targetScore.clamp(50, 100);
         _imagePath = avatar;
         _isLoading = false;
       });
@@ -74,7 +114,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Future<void> _saveProfile() async {
     final name = _nameController.text.trim();
+    final username =
+        _usernameController.text.trim().replaceAll(RegExp(r'^@+'), '');
     final phone = _phoneController.text.trim();
+    final occupationDetail = _occupationDetailController.text.trim();
+    final bio = _bioController.text.trim();
 
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -88,7 +132,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('user_name', name);
+      await prefs.setString('user_username', username);
       await prefs.setString('user_phone', phone);
+      await prefs.setString('user_occupation_type', _occupationType);
+      await prefs.setString('user_occupation_detail', occupationDetail);
+      await prefs.setString('user_bio', bio);
+      await prefs.setString('user_goal', _practiceGoal);
+      await prefs.setInt('user_target_score', _targetScore);
       if (_imagePath != null) {
         await prefs.setString('user_avatar_path', _imagePath!);
       }
@@ -101,6 +151,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           'phone': phone,
           'email': user.email ?? prefs.getString('user_email') ?? '',
         });
+        try {
+          await Supabase.instance.client.auth.updateUser(
+            UserAttributes(data: {
+              'user_username': username,
+              'user_occupation_type': _occupationType,
+              'user_occupation_detail': occupationDetail,
+              'user_bio': bio,
+              'user_goal': _practiceGoal,
+              'user_target_score': _targetScore,
+            }),
+          );
+        } catch (_) {}
       }
 
       if (mounted) {
@@ -204,7 +266,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           const SizedBox(height: 14),
                           ElevatedButton.icon(
                             onPressed: _pickImage,
-                            icon: const Icon(Icons.photo_library_rounded, size: 18),
+                            icon: const Icon(Icons.photo_library_rounded,
+                                size: 18),
                             label: const Text(
                               'Pick Photo from Gallery',
                               style: TextStyle(fontWeight: FontWeight.bold),
@@ -223,7 +286,83 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       ),
                     ),
 
-                    // Full Name & Phone Number Card
+                    // Basic Info Card
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      margin: const EdgeInsets.only(bottom: 20),
+                      decoration: BoxDecoration(
+                        color: cardColor,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.04),
+                            blurRadius: 10,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Full Name',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor)),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _nameController,
+                            style: TextStyle(color: textColor),
+                            decoration: InputDecoration(
+                              hintText: 'Enter your full name',
+                              prefixIcon: const Icon(Icons.person_outline),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text('Username',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor)),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _usernameController,
+                            style: TextStyle(color: textColor),
+                            decoration: InputDecoration(
+                              hintText: 'e.g. mohitha_14',
+                              prefixIcon: const Icon(Icons.alternate_email),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text('Phone Number',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor)),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            style: TextStyle(color: textColor),
+                            decoration: InputDecoration(
+                              hintText: 'Enter your phone number',
+                              prefixIcon: const Icon(Icons.phone_outlined),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // About / What You Do / Bio / Goal Card
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
@@ -240,47 +379,125 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Full Name',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: textColor,
-                            ),
+                          Text('What are you doing currently?',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor)),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: _occupationOptions.map((opt) {
+                              final selected = _occupationType == opt;
+                              return ChoiceChip(
+                                label: Text(opt),
+                                selected: selected,
+                                selectedColor: primaryColor,
+                                labelStyle: TextStyle(
+                                  color: selected ? Colors.white : textColor,
+                                  fontSize: 12,
+                                  fontWeight: selected
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => _occupationType = opt),
+                              );
+                            }).toList(),
                           ),
+                          const SizedBox(height: 16),
+                          Text('Role / Study Field / Company',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor)),
                           const SizedBox(height: 8),
                           TextField(
-                            controller: _nameController,
+                            controller: _occupationDetailController,
                             style: TextStyle(color: textColor),
                             decoration: InputDecoration(
-                              hintText: 'Enter your full name',
-                              prefixIcon: const Icon(Icons.person_outline),
+                              hintText:
+                                  'e.g. B.Tech CSE Student / Software Engineer',
+                              prefixIcon: const Icon(Icons.work_outline),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 20),
-                          Text(
-                            'Phone Number',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: textColor,
-                            ),
-                          ),
+                          const SizedBox(height: 16),
+                          Text('Bio',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor)),
                           const SizedBox(height: 8),
                           TextField(
-                            controller: _phoneController,
-                            keyboardType: TextInputType.phone,
+                            controller: _bioController,
+                            maxLines: 3,
                             style: TextStyle(color: textColor),
                             decoration: InputDecoration(
-                              hintText: 'Enter your phone number',
-                              prefixIcon: const Icon(Icons.phone_outlined),
+                              hintText:
+                                  'Tell us about yourself and your communication goals...',
+                              prefixIcon: const Icon(Icons.badge_outlined),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text('Practice Focus Goal',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor)),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: _goalOptions.map((g) {
+                              final selected = _practiceGoal == g;
+                              return ChoiceChip(
+                                label: Text(g),
+                                selected: selected,
+                                selectedColor: primaryColor,
+                                labelStyle: TextStyle(
+                                  color: selected ? Colors.white : textColor,
+                                  fontSize: 12,
+                                  fontWeight: selected
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => _practiceGoal = g),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('Target Confidence Score',
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: textColor)),
+                              Text('$_targetScore%',
+                                  style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: primaryColor)),
+                            ],
+                          ),
+                          Slider(
+                            value: _targetScore.toDouble(),
+                            min: 50,
+                            max: 100,
+                            divisions: 10,
+                            activeColor: primaryColor,
+                            label: '$_targetScore%',
+                            onChanged: (v) =>
+                                setState(() => _targetScore = v.round()),
                           ),
                         ],
                       ),

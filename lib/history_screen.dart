@@ -198,6 +198,53 @@ class HistoryScreen extends StatefulWidget {
     final encodedNotes = restoredNotes.map((n) => jsonEncode(n)).toList();
     await prefs.setStringList('journal_notes', encodedNotes);
     await prefs.setStringList(_journalKeyForUser(user.id), encodedNotes);
+
+    // 3. Restore extended profile fields from cloud userMetadata if present
+    final meta = user.userMetadata ?? {};
+    for (final key in [
+      'user_username',
+      'user_occupation_type',
+      'user_occupation_detail',
+      'user_bio',
+      'user_goal',
+    ]) {
+      final val = meta[key]?.toString();
+      if (val != null && val.isNotEmpty) {
+        await prefs.setString(key, val);
+      }
+    }
+    final targetScore = meta['user_target_score'];
+    if (targetScore is num) {
+      await prefs.setInt('user_target_score', targetScore.toInt());
+    }
+  }
+
+  static Future<void> saveLocalSessionsOnly(
+      List<Map<String, dynamic>> sessions) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = sessions.map((s) => jsonEncode(s)).toList();
+    await prefs.setStringList('sessions', encoded);
+    final userId = _currentUserKeySuffix();
+    if (userId != null) {
+      await prefs.setStringList(_sessionKeyForUser(userId), encoded);
+    }
+  }
+
+  static Future<void> syncSessionsToCloudInBackground() async {
+    try {
+      await restoreSessionsForCurrentUser();
+      final merged = await getAllSessions();
+      final userId = _currentUserKeySuffix();
+      if (userId != null) {
+        final cloudSessions =
+            merged.take(40).map(_stripLocalOnlyFields).toList();
+        await Supabase.instance.client.auth.updateUser(
+          UserAttributes(data: {'sessions': cloudSessions}),
+        );
+      }
+    } catch (e) {
+      debugPrint('Background cloud session sync skipped: $e');
+    }
   }
 
   static Future<void> prepareForLogout() async {
@@ -218,6 +265,12 @@ class HistoryScreen extends StatefulWidget {
     await prefs.remove('user_email');
     await prefs.remove('user_phone');
     await prefs.remove('user_avatar_path');
+    await prefs.remove('user_username');
+    await prefs.remove('user_occupation_type');
+    await prefs.remove('user_occupation_detail');
+    await prefs.remove('user_bio');
+    await prefs.remove('user_goal');
+    await prefs.remove('user_target_score');
     await prefs.remove('sessions');
     await prefs.remove('journal_notes');
   }
@@ -246,7 +299,6 @@ class HistoryScreen extends StatefulWidget {
       }
     }
 
-    await restoreSessionsForCurrentUser();
     final sessions = await getAllSessions();
     final now = DateTime.now();
     final sessionMap = <String, dynamic>{
@@ -267,7 +319,9 @@ class HistoryScreen extends StatefulWidget {
       sessionMap['video_path'] = savedVideoPath;
     }
     sessions.insert(0, sessionMap);
-    await saveAllSessions(sessions);
+    await saveLocalSessionsOnly(sessions);
+    // Sync to cloud in the background so ResultsScreen opens immediately
+    syncSessionsToCloudInBackground();
   }
 
   static String _month(int m) {

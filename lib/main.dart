@@ -129,6 +129,7 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   String? _avatarPath;
   String _userName = 'User';
+  String _userSubtitle = 'ConfidAI Companion';
 
   @override
   void initState() {
@@ -139,10 +140,21 @@ class _MainScreenState extends State<MainScreen> {
   Future<void> _loadDrawerProfile() async {
     final prefs = await SharedPreferences.getInstance();
     final name = prefs.getString('user_name') ?? 'User';
+    final username = prefs.getString('user_username') ?? '';
+    final occType = prefs.getString('user_occupation_type') ?? '';
     final avatar = prefs.getString('user_avatar_path');
+    String subtitle = 'ConfidAI Companion';
+    if (username.isNotEmpty && occType.isNotEmpty) {
+      subtitle = '@$username · $occType';
+    } else if (username.isNotEmpty) {
+      subtitle = '@$username';
+    } else if (occType.isNotEmpty) {
+      subtitle = occType;
+    }
     if (mounted) {
       setState(() {
         _userName = name;
+        _userSubtitle = subtitle;
         _avatarPath = avatar;
       });
     }
@@ -183,101 +195,153 @@ class _MainScreenState extends State<MainScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(color: primaryColor),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundColor: Colors.white.withOpacity(0.2),
-                      backgroundImage: getAvatarImageProvider(_avatarPath),
-                      child: getAvatarImageProvider(_avatarPath) == null
-                          ? Text(
-                              _userName.isNotEmpty ? _userName[0].toUpperCase() : 'U',
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(_userName,
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold)),
-                          const Text('ConfidAI Companion',
-                              style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12)),
-                        ],
+              InkWell(
+                onTap: () async {
+                  Navigator.pop(context);
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                  );
+                  _loadDrawerProfile();
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(color: primaryColor),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 28,
+                        backgroundColor: Colors.white.withOpacity(0.2),
+                        backgroundImage: getAvatarImageProvider(_avatarPath),
+                        child: getAvatarImageProvider(_avatarPath) == null
+                            ? Text(
+                                _userName.isNotEmpty
+                                    ? _userName[0].toUpperCase()
+                                    : 'U',
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold),
+                              )
+                            : null,
                       ),
-                    ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(_userName,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold)),
+                            Text(_userSubtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.white70, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded,
+                          color: Colors.white70),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    _drawerItem(Icons.home_rounded, 'Home', () {
+                      Navigator.pop(context);
+                    }, primaryColor),
+                    _drawerItem(Icons.person_rounded, 'Profile', () async {
+                      Navigator.pop(context);
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const ProfileScreen()),
+                      );
+                      _loadDrawerProfile();
+                    }, primaryColor),
+                    _drawerItem(Icons.history_rounded, 'History', () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const HistoryScreen()));
+                    }, primaryColor),
+                    _drawerItem(Icons.edit_note_rounded, 'Confidence Journal',
+                        () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ConfidenceJournalScreen()));
+                    }, primaryColor),
+                    const Divider(),
+                    _drawerItem(Icons.settings_rounded, 'Settings', () async {
+                      Navigator.pop(context);
+                      final updated = await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const SettingsScreen()),
+                      );
+                      if (updated == true) {
+                        _loadDrawerProfile();
+                      }
+                    }, primaryColor),
+                    _drawerItem(Icons.notifications_rounded, 'Notifications',
+                        () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const NotificationsScreen()));
+                    }, primaryColor),
+                    _drawerItem(Icons.bar_chart_rounded, 'Progress Report', () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ProgressReportScreen()));
+                    }, primaryColor),
+                    _drawerItem(Icons.help_outline_rounded, 'Help & Support',
+                        () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const HelpSupportScreen()));
+                    }, primaryColor),
+                    _drawerItem(Icons.info_outline_rounded, 'About App', () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const AboutScreen()));
+                    }, primaryColor),
+                    _drawerItem(Icons.lightbulb_outline_rounded, 'Tips Library',
+                        () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const TipsLibraryScreen()));
+                    }, primaryColor),
+                    _drawerItem(Icons.emoji_events_outlined, 'Achievements',
+                        () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const AchievementsScreen()));
+                    }, primaryColor),
                   ],
                 ),
               ),
-              _drawerItem(Icons.home_rounded, 'Home', () {
-                Navigator.pop(context);
-              }, primaryColor),
-              _drawerItem(Icons.history_rounded, 'History', () {
-                Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const HistoryScreen()));
-              }, primaryColor),
-              _drawerItem(Icons.edit_note_rounded, 'Confidence Journal', () {
-                Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const ConfidenceJournalScreen()));
-              }, primaryColor),
-              const Divider(),
-              _drawerItem(Icons.settings_rounded, 'Settings', () async {
-                Navigator.pop(context);
-                final updated = await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                );
-                if (updated == true) {
-                  _loadDrawerProfile();
-                }
-              }, primaryColor),
-              _drawerItem(Icons.notifications_rounded, 'Notifications', () {
-                Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const NotificationsScreen()));
-              }, primaryColor),
-              _drawerItem(Icons.bar_chart_rounded, 'Progress Report', () {
-                Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const ProgressReportScreen()));
-              }, primaryColor),
-              _drawerItem(Icons.help_outline_rounded, 'Help & Support', () {
-                Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const HelpSupportScreen()));
-              }, primaryColor),
-              _drawerItem(Icons.info_outline_rounded, 'About App', () {
-                Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const AboutScreen()));
-              }, primaryColor),
-              _drawerItem(Icons.lightbulb_outline_rounded, 'Tips Library', () {
-                Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const TipsLibraryScreen()));
-              }, primaryColor),
-              _drawerItem(Icons.emoji_events_outlined, 'Achievements', () {
-                Navigator.pop(context);
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const AchievementsScreen()));
-              }, primaryColor),
-              const Spacer(),
-              const Divider(),
+              const Divider(height: 1),
               _drawerItem(Icons.logout_rounded, 'Logout', () {
                 Navigator.pop(context);
                 _logout();
@@ -2251,47 +2315,20 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Hello, $_userName 👋',
-                            style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF1A1A2E))),
-                        const SizedBox(height: 4),
-                        Text('Ready to improve your body language?',
-                            style: TextStyle(
-                                fontSize: 13, color: Colors.grey[600])),
-                      ],
-                    ),
-                    GestureDetector(
-                      onTap: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const ProfileScreen()),
-                        );
-                        _loadData();
-                      },
-                      child: CircleAvatar(
-                        backgroundColor: primaryColor,
-                        radius: 22,
-                        backgroundImage: getAvatarImageProvider(_avatarPath),
-                        child: getAvatarImageProvider(_avatarPath) == null
-                            ? Text(_userInitials,
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14))
-                            : null,
-                      ),
-                    ),
+                    Text('Hello, $_userName 👋',
+                        style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1A1A2E))),
+                    const SizedBox(height: 4),
+                    Text('Ready to improve your body language?',
+                        style: TextStyle(
+                            fontSize: 13, color: Colors.grey[600])),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -2734,12 +2771,19 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   String _userName = 'User';
+  String _username = '';
   String _userEmail = '';
   String? _userPhone;
+  String _occupationType = 'Studying';
+  String _occupationDetail = '';
+  String _bio = '';
+  String _practiceGoal = 'Interviews';
+  int _targetScore = 80;
   String _userInitials = 'U';
   String? _avatarPath;
   int _totalSessions = 0;
   int _bestScore = -1;
+  int _avgScore = -1;
 
   @override
   void initState() {
@@ -2748,27 +2792,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _loadUser() async {
+    await HistoryScreen.restoreSessionsForCurrentUser();
     final prefs = await SharedPreferences.getInstance();
     final name = prefs.getString('user_name') ?? 'User';
+    final username = prefs.getString('user_username') ?? '';
     final email = prefs.getString('user_email') ?? '';
     final phone = prefs.getString('user_phone');
+    final occupationType =
+        prefs.getString('user_occupation_type') ?? 'Studying';
+    final occupationDetail = prefs.getString('user_occupation_detail') ?? '';
+    final bio = prefs.getString('user_bio') ?? '';
+    final goal = prefs.getString('user_goal') ?? 'Interviews';
+    final targetScore = prefs.getInt('user_target_score') ?? 80;
     final avatar = prefs.getString('user_avatar_path');
     final List<String> raw = prefs.getStringList('sessions') ?? [];
 
     int bestScore = -1;
+    int avgScore = -1;
     if (raw.isNotEmpty) {
       final sessions =
           raw.map((s) => jsonDecode(s) as Map<String, dynamic>).toList();
       bestScore = sessions
-          .map((s) => s['score'] as int)
+          .map((s) => (s['score'] as num?)?.toInt() ?? 0)
           .reduce((a, b) => a > b ? a : b);
+      final sum = sessions.fold<int>(
+          0, (acc, s) => acc + ((s['score'] as num?)?.toInt() ?? 0));
+      avgScore = (sum / sessions.length).round();
     }
 
     if (mounted) {
       setState(() {
         _userName = name;
+        _username = username;
         _userEmail = email;
         _userPhone = phone;
+        _occupationType = occupationType;
+        _occupationDetail = occupationDetail;
+        _bio = bio;
+        _practiceGoal = goal;
+        _targetScore = targetScore;
         _avatarPath = avatar;
         _userInitials = name
             .trim()
@@ -2778,6 +2840,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             .join();
         _totalSessions = raw.length;
         _bestScore = bestScore;
+        _avgScore = avgScore;
       });
     }
   }
@@ -2786,29 +2849,66 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final primaryColor = AppThemeProvider.of(context).primaryColor;
     final isDark = AppThemeProvider.of(context).isDarkMode;
 
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 8,
+                offset: const Offset(0, 2)),
+          ],
+        ),
+        child: Column(
+          children: [
+            Text(value,
+                style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: primaryColor)),
+            const SizedBox(height: 4),
+            Text(label,
+                style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _quickLinkTile(BuildContext context, IconData icon, String title,
+      String subtitle, VoidCallback onTap) {
+    final primaryColor = AppThemeProvider.of(context).primaryColor;
+    final isDark = AppThemeProvider.of(context).isDarkMode;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Colors.black.withOpacity(0.04),
               blurRadius: 8,
               offset: const Offset(0, 2)),
         ],
       ),
-      child: Column(
-        children: [
-          Text(value,
-              style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: primaryColor)),
-          const SizedBox(height: 4),
-          Text(label,
-              style: TextStyle(fontSize: 11, color: Colors.grey[600])),
-        ],
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: primaryColor.withOpacity(0.12),
+          child: Icon(icon, color: primaryColor, size: 20),
+        ),
+        title: Text(title,
+            style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+                color: isDark ? Colors.white : const Color(0xFF1A1A2E))),
+        subtitle: Text(subtitle,
+            style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+        trailing: Icon(Icons.chevron_right_rounded, color: Colors.grey[400]),
+        onTap: onTap,
       ),
     );
   }
@@ -2817,6 +2917,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final primaryColor = AppThemeProvider.of(context).primaryColor;
     final isDark = AppThemeProvider.of(context).isDarkMode;
+    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final textColor = isDark ? Colors.white : const Color(0xFF1A1A2E);
+    final goalProgress = _bestScore > 0
+        ? (_bestScore / _targetScore).clamp(0.0, 1.0)
+        : 0.0;
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
@@ -2845,45 +2950,233 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(
             children: [
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
               CircleAvatar(
-                radius: 50,
+                radius: 48,
                 backgroundColor: primaryColor,
                 backgroundImage: getAvatarImageProvider(_avatarPath),
                 child: getAvatarImageProvider(_avatarPath) == null
                     ? Text(_userInitials,
                         style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 32,
+                            fontSize: 30,
                             fontWeight: FontWeight.bold))
                     : null,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Text(_userName,
                   style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF1A1A2E))),
-              const SizedBox(height: 4),
+                      color: textColor)),
+              if (_username.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text('@$_username',
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: primaryColor)),
+              ],
+              const SizedBox(height: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: primaryColor.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  _occupationDetail.isNotEmpty
+                      ? '$_occupationType · $_occupationDetail'
+                      : _occupationType,
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: primaryColor),
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(_userEmail,
-                  style:
-                      TextStyle(fontSize: 13, color: Colors.grey[600])),
+                  style: TextStyle(fontSize: 13, color: Colors.grey[600])),
               if (_userPhone != null && _userPhone!.isNotEmpty) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(_userPhone!,
                     style: TextStyle(fontSize: 13, color: Colors.grey[600])),
               ],
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
+
+              // Stats Row: Sessions, Best Score, Avg Score, Streak
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   _profileStat(context, '$_totalSessions', 'Sessions'),
-                  _profileStat(
-                      context,
-                      _bestScore == -1 ? '--' : '$_bestScore%',
-                      'Best Score'),
+                  _profileStat(context,
+                      _bestScore == -1 ? '--' : '$_bestScore%', 'Best Score'),
+                  _profileStat(context,
+                      _avgScore == -1 ? '--' : '$_avgScore%', 'Avg Score'),
                   _profileStat(context, '$_totalSessions', 'Streak'),
                 ],
+              ),
+              const SizedBox(height: 18),
+
+              // Bio Card
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2)),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Bio',
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: textColor)),
+                        GestureDetector(
+                          onTap: () async {
+                            final updated = await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const EditProfileScreen()),
+                            );
+                            if (updated == true) _loadUser();
+                          },
+                          child: Text('Edit',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: primaryColor)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _bio.isNotEmpty
+                          ? _bio
+                          : 'Add your bio, username, and study/job role from Edit Profile.',
+                      style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: _bio.isNotEmpty
+                              ? (isDark ? Colors.white70 : Colors.black87)
+                              : Colors.grey),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Practice Goal & Target Score Progress Card
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2)),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Goal: $_practiceGoal',
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: textColor)),
+                        Text('Target: $_targetScore%',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: primaryColor)),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: goalProgress,
+                        minHeight: 8,
+                        backgroundColor: primaryColor.withOpacity(0.15),
+                        valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Quick Access Links
+              _quickLinkTile(
+                context,
+                Icons.edit_rounded,
+                'Edit Profile Details',
+                'Update name, @username, studying/job, bio & goal',
+                () async {
+                  final updated = await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const EditProfileScreen()),
+                  );
+                  if (updated == true) _loadUser();
+                },
+              ),
+              _quickLinkTile(
+                context,
+                Icons.edit_note_rounded,
+                'Confidence Journal',
+                'View and add personal practice reflections',
+                () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const ConfidenceJournalScreen()),
+                  );
+                },
+              ),
+              _quickLinkTile(
+                context,
+                Icons.bar_chart_rounded,
+                'Progress Report',
+                'Track confidence trends across sessions',
+                () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const ProgressReportScreen()),
+                  );
+                },
+              ),
+              _quickLinkTile(
+                context,
+                Icons.emoji_events_outlined,
+                'Achievements',
+                'Check unlocked badges and milestones',
+                () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const AchievementsScreen()),
+                  );
+                },
               ),
             ],
           ),

@@ -74,9 +74,9 @@ def _get_landmarker():
 
 def _process_frame(frame, landmarker, posture_scores, head_stability, gesture_counts, prev_nose_y):
     h, w = frame.shape[:2]
-    if w > 384:
-        new_h = max(1, int(round(h * (384.0 / w))))
-        frame = cv2.resize(frame, (384, new_h), interpolation=cv2.INTER_AREA)
+    if w > 320:
+        new_h = max(1, int(round(h * (320.0 / w))))
+        frame = cv2.resize(frame, (320, new_h), interpolation=cv2.INTER_AREA)
 
     rgb = np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
@@ -113,8 +113,8 @@ def analyze_video(video_path):
     if not math.isfinite(fps) or fps <= 0:
         fps = 30.0
 
-    max_analyzed = 15
-    step = max(1, round(fps / 4))
+    max_analyzed = 10
+    step = max(1, round(fps / 3))
     total_frames = cap.get(cv2.CAP_PROP_FRAME_COUNT)
     if math.isfinite(total_frames) and total_frames > 0:
         step = max(step, math.ceil(total_frames / max_analyzed))
