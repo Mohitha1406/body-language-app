@@ -537,6 +537,26 @@ class _ProgressReportScreenState
   }
 
   void _compareLast2Sessions() {
+    _showSessionCompareSheet(
+      initialIndex1: 0,
+      initialIndex2: 1,
+      allowPicker: false,
+    );
+  }
+
+  void _compareAnyTwoSessions() {
+    _showSessionCompareSheet(
+      initialIndex1: 1,
+      initialIndex2: 0,
+      allowPicker: true,
+    );
+  }
+
+  void _showSessionCompareSheet({
+    required int initialIndex1,
+    required int initialIndex2,
+    required bool allowPicker,
+  }) {
     if (_sessions.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -545,76 +565,11 @@ class _ProgressReportScreenState
       return;
     }
 
-    final s1 = _sessions[0];
-    final s2 = _sessions[1];
-
-    final score1 = (s1['score'] as num?)?.toInt() ?? 0;
-    final score2 = (s2['score'] as num?)?.toInt() ?? 0;
-
-    final posture1 = (s1['posture_score'] as num?)?.toInt() ?? score1;
-    final posture2 = (s2['posture_score'] as num?)?.toInt() ?? score2;
-
-    final head1 = (s1['head_stability_score'] as num?)?.toInt() ?? score1;
-    final head2 = (s2['head_stability_score'] as num?)?.toInt() ?? score2;
-
-    final gesture1 = (s1['gesture_score'] as num?)?.toInt() ?? score1;
-    final gesture2 = (s2['gesture_score'] as num?)?.toInt() ?? score2;
-
-    final String? v1 = s1['video_path'];
-    final String? v2 = s2['video_path'];
-    final bool canCompareVideos = !kIsWeb &&
-        v1 != null &&
-        v1.isNotEmpty &&
-        v2 != null &&
-        v2.isNotEmpty &&
-        File(v1).existsSync() &&
-        File(v2).existsSync();
-
-    Widget metricRow(String name, int val1, int val2) {
-      final diff = val1 - val2;
-      final diffText = diff > 0 ? '+$diff%' : '$diff%';
-      final diffColor = diff > 0
-          ? const Color(0xFF10B981)
-          : diff < 0
-              ? const Color(0xFFEF4444)
-              : Colors.grey;
-
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              flex: 3,
-              child: Text(name,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w500, fontSize: 13)),
-            ),
-            Expanded(
-              flex: 2,
-              child: Text('$val2%',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey[600], fontSize: 13)),
-            ),
-            Expanded(
-              flex: 2,
-              child: Text('$val1%',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 13)),
-            ),
-            Expanded(
-              flex: 2,
-              child: Text(diffText,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: diffColor,
-                      fontSize: 13)),
-            ),
-          ],
-        ),
-      );
+    int idxNew = initialIndex1.clamp(0, _sessions.length - 1);
+    int idxOld = initialIndex2.clamp(0, _sessions.length - 1);
+    if (allowPicker) {
+      idxOld = initialIndex1.clamp(0, _sessions.length - 1);
+      idxNew = initialIndex2.clamp(0, _sessions.length - 1);
     }
 
     showModalBottomSheet(
@@ -624,99 +579,288 @@ class _ProgressReportScreenState
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        final isDark = AppThemeProvider.of(context).isDarkMode;
-        final primaryColor = AppThemeProvider.of(context).primaryColor;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final themeProvider = AppThemeProvider.of(context);
+            final isDark = themeProvider.isDarkMode;
+            final primaryColor = themeProvider.primaryColor;
 
-        return Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Compare Last 2 Sessions',
-                      style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : const Color(0xFF1A1A2E))),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
+            final s1 = _sessions[idxNew];
+            final s2 = _sessions[idxOld];
+
+            final score1 = (s1['score'] as num?)?.toInt() ?? 0;
+            final score2 = (s2['score'] as num?)?.toInt() ?? 0;
+
+            final posture1 = (s1['posture_score'] as num?)?.toInt() ?? score1;
+            final posture2 = (s2['posture_score'] as num?)?.toInt() ?? score2;
+
+            final head1 =
+                (s1['head_stability_score'] as num?)?.toInt() ?? score1;
+            final head2 =
+                (s2['head_stability_score'] as num?)?.toInt() ?? score2;
+
+            final gesture1 = (s1['gesture_score'] as num?)?.toInt() ?? score1;
+            final gesture2 = (s2['gesture_score'] as num?)?.toInt() ?? score2;
+
+            final String? v1 = s1['video_path'];
+            final String? v2 = s2['video_path'];
+            final bool canCompareVideos = !kIsWeb &&
+                v1 != null &&
+                v1.isNotEmpty &&
+                v2 != null &&
+                v2.isNotEmpty &&
+                File(v1).existsSync() &&
+                File(v2).existsSync();
+
+            Widget metricRow(String name, int valNew, int valOld) {
+              final diff = valNew - valOld;
+              final diffText = diff > 0 ? '+$diff%' : '$diff%';
+              final diffColor = diff > 0
+                  ? themeProvider.scoreSuccessColor
+                  : diff < 0
+                      ? themeProvider.scoreDangerColor
+                      : themeProvider.subTextColor;
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Text(name,
+                          style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              fontSize: 13,
+                              color: themeProvider.textColor)),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text('$valOld%',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: themeProvider.subTextColor, fontSize: 13)),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text('$valNew%',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: themeProvider.textColor)),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(diffText,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: diffColor,
+                              fontSize: 13)),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            String sessionLabel(int i) {
+              final s = _sessions[i];
+              final date = s['date'] ?? '';
+              final time = s['time'] ?? '';
+              final sc = (s['score'] as num?)?.toInt() ?? 0;
+              return '#${i + 1} · $date $time ($sc%)';
+            }
+
+            return Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: themeProvider.cardBackgroundColor,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+                border: Border(
+                  top: BorderSide(color: themeProvider.cardBorderColor),
+                ),
               ),
-              const SizedBox(height: 12),
-              Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Expanded(flex: 3, child: SizedBox()),
-                  Expanded(
-                    flex: 2,
-                    child: Text('Session 2\n(${s2['date'] ?? ''})',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 10, color: Colors.grey[500])),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                          allowPicker
+                              ? 'Compare Any 2 Sessions'
+                              : 'Compare Last 2 Sessions',
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: themeProvider.textColor)),
+                      IconButton(
+                        icon: Icon(Icons.close, color: themeProvider.textColor),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    flex: 2,
-                    child: Text('Session 1 (Latest)\n(${s1['date'] ?? ''})',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: primaryColor)),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Text('Diff',
-                        textAlign: TextAlign.right,
-                        style: TextStyle(fontSize: 10, color: Colors.grey[500])),
-                  ),
-                ],
-              ),
-              const Divider(height: 24),
-              metricRow('Overall Score', score1, score2),
-              metricRow('Posture', posture1, posture2),
-              metricRow('Head Stability', head1, head2),
-              metricRow('Gestures', gesture1, gesture2),
-              if (canCompareVideos) ...[
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => DualVideoCompareScreen(
-                            videoPath1: v1,
-                            videoPath2: v2,
+                  if (allowPicker) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<int>(
+                            value: idxOld,
+                            isExpanded: true,
+                            dropdownColor: themeProvider.cardBackgroundColor,
+                            style: TextStyle(
+                                color: themeProvider.textColor, fontSize: 12),
+                            decoration: InputDecoration(
+                              labelText: 'Session A',
+                              labelStyle: TextStyle(
+                                  color: themeProvider.subTextColor,
+                                  fontSize: 11),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(
+                                    color: themeProvider.cardBorderColor),
+                              ),
+                            ),
+                            items: List.generate(
+                              _sessions.length,
+                              (i) => DropdownMenuItem(
+                                value: i,
+                                child: Text(sessionLabel(i),
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                            ),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setSheetState(() => idxOld = v);
+                              }
+                            },
                           ),
                         ),
-                      );
-                    },
-                    icon: const Icon(Icons.compare_rounded),
-                    label: const Text('Watch Both Side-by-Side',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DropdownButtonFormField<int>(
+                            value: idxNew,
+                            isExpanded: true,
+                            dropdownColor: themeProvider.cardBackgroundColor,
+                            style: TextStyle(
+                                color: themeProvider.textColor, fontSize: 12),
+                            decoration: InputDecoration(
+                              labelText: 'Session B',
+                              labelStyle: TextStyle(
+                                  color: themeProvider.subTextColor,
+                                  fontSize: 11),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(
+                                    color: themeProvider.cardBorderColor),
+                              ),
+                            ),
+                            items: List.generate(
+                              _sessions.length,
+                              (i) => DropdownMenuItem(
+                                value: i,
+                                child: Text(sessionLabel(i),
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                            ),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setSheetState(() => idxNew = v);
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Expanded(flex: 3, child: SizedBox()),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                            allowPicker
+                                ? 'Session A\n(${s2['date'] ?? ''})'
+                                : 'Session 2\n(${s2['date'] ?? ''})',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 10,
+                                color: themeProvider.subTextColor)),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                            allowPicker
+                                ? 'Session B\n(${s1['date'] ?? ''})'
+                                : 'Session 1 (Latest)\n(${s1['date'] ?? ''})',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: primaryColor)),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text('% Change',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                                fontSize: 10,
+                                color: themeProvider.subTextColor)),
+                      ),
+                    ],
+                  ),
+                  Divider(height: 24, color: themeProvider.cardBorderColor),
+                  metricRow('Overall Score', score1, score2),
+                  metricRow('Posture', posture1, posture2),
+                  metricRow('Head Stability', head1, head2),
+                  metricRow('Gestures', gesture1, gesture2),
+                  if (canCompareVideos) ...[
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => DualVideoCompareScreen(
+                                videoPath1: v1,
+                                videoPath2: v2,
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.compare_rounded),
+                        label: const Text('Watch Both Side-by-Side',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-            ],
-          ),
+                  ],
+                  const SizedBox(height: 16),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -1023,22 +1167,42 @@ class _ProgressReportScreenState
             // Streak Calendar View
             _buildStreakCalendar(context),
 
-            // Compare Last 2 Sessions Button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _compareLast2Sessions,
-                icon: const Icon(Icons.compare_arrows_rounded),
-                label: const Text('Compare Last 2 Sessions',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+            // Compare Last 2 Sessions + Compare Any 2 Sessions
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _compareLast2Sessions,
+                    icon: const Icon(Icons.compare_arrows_rounded, size: 18),
+                    label: const Text('Compare Last 2',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _compareAnyTwoSessions,
+                    icon: Icon(Icons.tune_rounded,
+                        size: 18, color: primaryColor),
+                    label: Text('Compare Any 2',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold, color: primaryColor)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      side: BorderSide(color: primaryColor),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
 
@@ -1801,12 +1965,13 @@ class _DualVideoCompareScreenState extends State<DualVideoCompareScreen> {
   @override
   Widget build(BuildContext context) {
     final isReady = _init1 && _init2;
+    final themeProvider = AppThemeProvider.of(context);
 
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         title: const Text('Side-by-Side Comparison'),
-        backgroundColor: Colors.black,
+        backgroundColor: themeProvider.headerColor,
         foregroundColor: Colors.white,
       ),
       body: isReady
@@ -1816,7 +1981,8 @@ class _DualVideoCompareScreenState extends State<DualVideoCompareScreen> {
                   child: Container(
                     margin: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFF1A73E8), width: 2),
+                      border: Border.all(
+                          color: themeProvider.primaryColor, width: 2),
                     ),
                     child: Stack(
                       children: [
@@ -1889,7 +2055,7 @@ class _DualVideoCompareScreenState extends State<DualVideoCompareScreen> {
                         ? 'Pause Both'
                         : 'Play Both Simultaneously'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1A73E8),
+                      backgroundColor: themeProvider.primaryColor,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 24, vertical: 14),
@@ -2094,6 +2260,423 @@ class HelpSupportScreen extends StatelessWidget {
 }
 
 // ── HOME SCREEN ──────────────────────────────────────────────────
+class PracticeActivitySection extends StatefulWidget {
+  final List<Map<String, dynamic>> sessions;
+  final VoidCallback? onStartChallenge;
+
+  const PracticeActivitySection({
+    super.key,
+    required this.sessions,
+    this.onStartChallenge,
+  });
+
+  @override
+  State<PracticeActivitySection> createState() =>
+      _PracticeActivitySectionState();
+}
+
+class _PracticeActivitySectionState extends State<PracticeActivitySection> {
+  bool _show30Days = false;
+
+  DateTime? _parseSessionDate(Map<String, dynamic> s) {
+    if (s['timestamp'] != null) {
+      return DateTime.fromMillisecondsSinceEpoch(
+          (s['timestamp'] as num).toInt());
+    }
+    if (s['iso_date'] != null) {
+      return DateTime.tryParse(s['iso_date'].toString());
+    }
+    if (s['date'] != null) {
+      final parts = s['date'].toString().split(' ');
+      if (parts.length >= 3) {
+        final day = int.tryParse(parts[0]);
+        final monthStr = parts[1].toLowerCase();
+        final year = int.tryParse(parts[2]);
+        const months = {
+          'jan': 1,
+          'feb': 2,
+          'mar': 3,
+          'apr': 4,
+          'may': 5,
+          'jun': 6,
+          'jul': 7,
+          'aug': 8,
+          'sep': 9,
+          'oct': 10,
+          'nov': 11,
+          'dec': 12,
+        };
+        final month = months[monthStr];
+        if (day != null && month != null && year != null) {
+          return DateTime(year, month, day);
+        }
+      }
+    }
+    return null;
+  }
+
+  String _dayKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final themeProvider = AppThemeProvider.of(context);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final todayKey = _dayKey(today);
+
+    final activeDays = <String>{};
+    final todaySessions = <Map<String, dynamic>>[];
+
+    for (final s in widget.sessions) {
+      final dt = _parseSessionDate(s);
+      if (dt != null) {
+        final k = _dayKey(dt);
+        activeDays.add(k);
+        if (k == todayKey) {
+          todaySessions.add(s);
+        }
+      }
+    }
+
+    int streak = 0;
+    for (int i = 0; i < 365; i++) {
+      final d = today.subtract(Duration(days: i));
+      if (activeDays.contains(_dayKey(d))) {
+        streak++;
+      } else if (i > 0) {
+        break;
+      }
+    }
+
+    final dayOfYear = today.difference(DateTime(today.year, 1, 1)).inDays;
+    final challenges = [
+      (
+        title: 'Keep shoulders level >85% today',
+        subtitle: '15s Posture Focus · Stand or sit upright',
+        done: todaySessions.any((s) =>
+            ((s['posture_score'] ?? s['score'] ?? 0) as num) >= 85),
+      ),
+      (
+        title: 'Maintain head stability >85% today',
+        subtitle: '15s Eye Contact · Keep gaze steady at the lens',
+        done: todaySessions.any((s) =>
+            ((s['head_stability_score'] ?? s['score'] ?? 0) as num) >= 85),
+      ),
+      (
+        title: 'Score 80%+ overall in a 15s session',
+        subtitle: '15s Confidence Sprint · Balanced posture & gestures',
+        done: todaySessions.any((s) => ((s['score'] ?? 0) as num) >= 80),
+      ),
+      (
+        title: 'Use natural open gestures (>80%) today',
+        subtitle: '15s Expressive Delivery · Avoid stiff arms',
+        done: todaySessions.any((s) =>
+            ((s['gesture_score'] ?? s['score'] ?? 0) as num) >= 80),
+      ),
+      (
+        title: 'Complete 2 quick 15s sessions today',
+        subtitle: '15s Consistency · Compare your 2 takes',
+        done: todaySessions.length >= 2,
+      ),
+    ];
+    final todayChallenge = challenges[dayOfYear % challenges.length];
+
+    final daysCount = _show30Days ? 30 : 7;
+    final calendarDays = List.generate(
+      daysCount,
+      (i) => today.subtract(Duration(days: daysCount - 1 - i)),
+    );
+    const weekdayInitials = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Daily 15-Second Micro-Challenge
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: themeProvider.softCardDecoration(radius: 16),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: (todayChallenge.done
+                          ? themeProvider.scoreSuccessColor
+                          : themeProvider.primaryColor)
+                      .withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  todayChallenge.done
+                      ? Icons.verified_rounded
+                      : Icons.bolt_rounded,
+                  color: todayChallenge.done
+                      ? themeProvider.scoreSuccessColor
+                      : themeProvider.primaryColor,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'DAILY 15S MICRO-CHALLENGE',
+                          style: TextStyle(
+                            color: themeProvider.primaryColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        if (todayChallenge.done)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: themeProvider.scoreSuccessColor
+                                  .withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Done',
+                              style: TextStyle(
+                                color: themeProvider.scoreSuccessColor,
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      todayChallenge.title,
+                      style: TextStyle(
+                        color: themeProvider.textColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      todayChallenge.subtitle,
+                      style: TextStyle(
+                        color: themeProvider.subTextColor,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.onStartChallenge != null) ...[
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: widget.onStartChallenge,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: todayChallenge.done
+                        ? themeProvider.scoreSuccessColor
+                        : themeProvider.primaryColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    minimumSize: Size.zero,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text(
+                    todayChallenge.done ? 'Replay' : 'Go 15s',
+                    style: const TextStyle(
+                        fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Practice Streak Calendar (7-day / 30-day)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: themeProvider.softCardDecoration(radius: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.local_fire_department_rounded,
+                          color: themeProvider.scoreWarningColor, size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Practice Streak · $streak day${streak == 1 ? '' : 's'}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: themeProvider.textColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: themeProvider.scaffoldBackgroundColor,
+                      borderRadius: BorderRadius.circular(8),
+                      border:
+                          Border.all(color: themeProvider.cardBorderColor),
+                    ),
+                    child: Row(
+                      children: [
+                        _rangeChip('7D', !_show30Days, themeProvider, () {
+                          setState(() => _show30Days = false);
+                        }),
+                        _rangeChip('30D', _show30Days, themeProvider, () {
+                          setState(() => _show30Days = true);
+                        }),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (!_show30Days)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: calendarDays.map((d) {
+                    final key = _dayKey(d);
+                    final active = activeDays.contains(key);
+                    final isToday = key == todayKey;
+                    return Expanded(
+                      child: Column(
+                        children: [
+                          Text(
+                            weekdayInitials[d.weekday - 1],
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: isToday
+                                  ? themeProvider.primaryColor
+                                  : themeProvider.subTextColor,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            width: 32,
+                            height: 32,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? themeProvider.scoreSuccessColor
+                                  : themeProvider.scaffoldBackgroundColor,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: isToday
+                                    ? themeProvider.primaryColor
+                                    : (active
+                                        ? themeProvider.scoreSuccessColor
+                                        : themeProvider.cardBorderColor),
+                                width: isToday ? 1.5 : 1,
+                              ),
+                            ),
+                            child: Text(
+                              '${d.day}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: active
+                                    ? Colors.white
+                                    : themeProvider.textColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                )
+              else
+                Wrap(
+                  spacing: 5,
+                  runSpacing: 5,
+                  children: calendarDays.map((d) {
+                    final key = _dayKey(d);
+                    final active = activeDays.contains(key);
+                    final isToday = key == todayKey;
+                    return Tooltip(
+                      message: '${d.day}/${d.month}: ${active ? 'Practiced' : 'No session'}',
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: active
+                              ? themeProvider.scoreSuccessColor
+                              : themeProvider.scaffoldBackgroundColor,
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(
+                            color: isToday
+                                ? themeProvider.primaryColor
+                                : (active
+                                    ? themeProvider.scoreSuccessColor
+                                    : themeProvider.cardBorderColor),
+                            width: isToday ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Text(
+                          '${d.day}',
+                          style: TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.bold,
+                            color: active
+                                ? Colors.white
+                                : themeProvider.subTextColor,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _rangeChip(
+      String label, bool selected, ThemeProvider themeProvider, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? themeProvider.primaryColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: selected ? Colors.white : themeProvider.subTextColor,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -2338,41 +2921,33 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.all(16),
                     margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFFEFF6FF),
+                      color: AppThemeProvider.of(context).cardBackgroundColor,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                          color: const Color(0xFF3B82F6).withOpacity(0.4)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.04),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+                          color: primaryColor.withOpacity(0.45)),
                     ),
                     child: Row(
                       children: [
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF3B82F6).withOpacity(0.15),
+                            color: primaryColor.withOpacity(0.15),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(Icons.fitness_center_rounded,
-                              color: Color(0xFF3B82F6), size: 24),
+                          child: Icon(Icons.fitness_center_rounded,
+                              color: primaryColor, size: 24),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 "It's been a while — practice today?",
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
+                                  color: AppThemeProvider.of(context).textColor,
                                 ),
                               ),
                               const SizedBox(height: 6),
@@ -2386,7 +2961,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   _loadData();
                                 },
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF3B82F6),
+                                  backgroundColor: primaryColor,
                                   foregroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 14, vertical: 8),
@@ -2408,12 +2983,23 @@ class _HomeScreenState extends State<HomeScreen> {
                           icon: const Icon(Icons.close, size: 18),
                           onPressed: () =>
                               setState(() => _bannerDismissed = true),
-                          color: isDark ? Colors.white54 : Colors.grey[600],
+                          color: AppThemeProvider.of(context).subTextColor,
                         ),
                       ],
                     ),
                   ),
                 ],
+                PracticeActivitySection(
+                  sessions: _parsedSessions,
+                  onStartChallenge: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const CameraScreen()),
+                    );
+                    _loadData();
+                  },
+                ),
+                const SizedBox(height: 20),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),
@@ -2784,6 +3370,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int _totalSessions = 0;
   int _bestScore = -1;
   int _avgScore = -1;
+  List<Map<String, dynamic>> _parsedSessions = [];
 
   @override
   void initState() {
@@ -2809,15 +3396,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     int bestScore = -1;
     int avgScore = -1;
+    List<Map<String, dynamic>> parsedSessions = [];
     if (raw.isNotEmpty) {
-      final sessions =
+      parsedSessions =
           raw.map((s) => jsonDecode(s) as Map<String, dynamic>).toList();
-      bestScore = sessions
+      bestScore = parsedSessions
           .map((s) => (s['score'] as num?)?.toInt() ?? 0)
           .reduce((a, b) => a > b ? a : b);
-      final sum = sessions.fold<int>(
+      final sum = parsedSessions.fold<int>(
           0, (acc, s) => acc + ((s['score'] as num?)?.toInt() ?? 0));
-      avgScore = (sum / sessions.length).round();
+      avgScore = (sum / parsedSessions.length).round();
     }
 
     if (mounted) {
@@ -2841,6 +3429,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _totalSessions = raw.length;
         _bestScore = bestScore;
         _avgScore = avgScore;
+        _parsedSessions = parsedSessions;
       });
     }
   }
@@ -3015,6 +3604,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _avgScore == -1 ? '--' : '$_avgScore%', 'Avg Score'),
                   _profileStat(context, '$_totalSessions', 'Streak'),
                 ],
+              ),
+              const SizedBox(height: 18),
+
+              PracticeActivitySection(
+                sessions: _parsedSessions,
+                onStartChallenge: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const CameraScreen()),
+                  );
+                  _loadUser();
+                },
               ),
               const SizedBox(height: 18),
 

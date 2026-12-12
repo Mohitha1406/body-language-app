@@ -3,32 +3,106 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ThemeProvider extends ChangeNotifier {
   bool _isDarkMode = false;
-  String _accentName = 'blue'; // 'blue', 'orange', 'green'
+  String _accentName = 'indigo'; // 'indigo', 'charcoal', 'teal'
 
   bool get isDarkMode => _isDarkMode;
   String get accentName => _accentName;
 
-  Color get primaryColor {
-    switch (_accentName) {
+  static String _normalizePalette(String raw) {
+    switch (raw) {
+      case 'charcoal':
       case 'orange':
-        return const Color(0xFFC84B31); // Muted Terracotta / Sunset Orange
+        return 'charcoal';
+      case 'teal':
       case 'green':
-        return const Color(0xFF1B5E20); // Deep Forest Emerald Green
+        return 'teal';
+      case 'indigo':
       case 'blue':
       default:
-        return const Color(0xFF1A73E8); // Ocean Blue
+        return 'indigo';
     }
+  }
+
+  Color get primaryColor {
+    switch (_accentName) {
+      case 'charcoal':
+        return const Color(0xFFD97706); // Executive Gold
+      case 'teal':
+        return const Color(0xFF0F766E); // Deep Teal
+      case 'indigo':
+      default:
+        return const Color(0xFF4F46E5); // Midnight Indigo
+    }
+  }
+
+  Color get accentColor {
+    switch (_accentName) {
+      case 'charcoal':
+        return const Color(0xFFF59E0B); // Warm Gold
+      case 'teal':
+        return const Color(0xFF14B8A6); // Mint Teal
+      case 'indigo':
+      default:
+        return const Color(0xFF06B6D4); // Electric Cyan
+    }
+  }
+
+  Color get headerColor {
+    switch (_accentName) {
+      case 'charcoal':
+        return const Color(0xFF111827); // Executive Charcoal
+      case 'teal':
+        return const Color(0xFF0F766E); // Deep Teal
+      case 'indigo':
+      default:
+        return const Color(0xFF0F172A); // Deep Navy
+    }
+  }
+
+  Color get scaffoldBackgroundColor {
+    if (!_isDarkMode) return const Color(0xFFF8FAFC);
+    return _accentName == 'charcoal'
+        ? const Color(0xFF111827)
+        : const Color(0xFF0F172A);
+  }
+
+  Color get cardBackgroundColor {
+    if (!_isDarkMode) return Colors.white;
+    return _accentName == 'charcoal'
+        ? const Color(0xFF1F2937)
+        : const Color(0xFF1E293B);
+  }
+
+  Color get cardBorderColor =>
+      _isDarkMode ? Colors.white12 : const Color(0xFFE2E8F0);
+
+  Color get textColor =>
+      _isDarkMode ? Colors.white : const Color(0xFF0F172A);
+
+  Color get subTextColor =>
+      _isDarkMode ? Colors.white70 : const Color(0xFF64748B);
+
+  Color get scoreSuccessColor => const Color(0xFF10B981);
+  Color get scoreWarningColor => const Color(0xFFF59E0B);
+  Color get scoreDangerColor => const Color(0xFFEF4444);
+
+  BoxDecoration softCardDecoration({double radius = 16}) {
+    return BoxDecoration(
+      color: cardBackgroundColor,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: cardBorderColor, width: 1),
+    );
   }
 
   String get accentDisplayName {
     switch (_accentName) {
-      case 'orange':
-        return 'Sunset Orange';
-      case 'green':
-        return 'Forest Green';
-      case 'blue':
+      case 'charcoal':
+        return 'Executive Charcoal & Gold';
+      case 'teal':
+        return 'Deep Teal';
+      case 'indigo':
       default:
-        return 'Ocean Blue';
+        return 'Midnight Indigo & Cyan';
     }
   }
 
@@ -41,7 +115,8 @@ class ThemeProvider extends ChangeNotifier {
   Future<void> loadFromPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     _isDarkMode = prefs.getBool('is_dark_mode') ?? false;
-    _accentName = prefs.getString('accent_color') ?? 'blue';
+    _accentName =
+        _normalizePalette(prefs.getString('accent_color') ?? 'indigo');
     notifyListeners();
   }
 
@@ -54,10 +129,11 @@ class ThemeProvider extends ChangeNotifier {
   }
 
   Future<void> setAccentColor(String name) async {
-    if (_accentName == name) return;
-    _accentName = name;
+    final normalized = _normalizePalette(name);
+    if (_accentName == normalized) return;
+    _accentName = normalized;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('accent_color', name);
+    await prefs.setString('accent_color', normalized);
     notifyListeners();
   }
 
@@ -70,14 +146,14 @@ class ThemeProvider extends ChangeNotifier {
     return ThemeData(
       colorScheme: baseScheme.copyWith(
         primary: primaryColor,
-        secondary: primaryColor,
+        secondary: accentColor,
+        surface: cardBackgroundColor,
       ),
       useMaterial3: true,
       brightness: _isDarkMode ? Brightness.dark : Brightness.light,
-      scaffoldBackgroundColor:
-          _isDarkMode ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
+      scaffoldBackgroundColor: scaffoldBackgroundColor,
       appBarTheme: AppBarTheme(
-        backgroundColor: primaryColor,
+        backgroundColor: headerColor,
         foregroundColor: Colors.white,
         elevation: 0,
       ),
@@ -87,7 +163,7 @@ class ThemeProvider extends ChangeNotifier {
           foregroundColor: Colors.white,
         ),
       ),
-      cardColor: _isDarkMode ? const Color(0xFF1E1E1E) : Colors.white,
+      cardColor: cardBackgroundColor,
     );
   }
 }

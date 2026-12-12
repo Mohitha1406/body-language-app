@@ -53,27 +53,51 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = AppThemeProvider.of(context).primaryColor;
-    final isDark = AppThemeProvider.of(context).isDarkMode;
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
+    final isDark = themeProvider.isDarkMode;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
+      backgroundColor: themeProvider.scaffoldBackgroundColor,
       body: SafeArea(
         child: Column(
           children: [
-            Align(
-              alignment: Alignment.topRight,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: TextButton(
-                  onPressed: _finishOnboarding,
-                  child: Text('Skip',
-                      style: TextStyle(
-                          color: primaryColor,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/icon/confidai_logo.png',
+                          width: 36,
+                          height: 36,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'ConfidAI',
+                        style: TextStyle(
+                          fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          fontSize: 15)),
-                ),
+                          color: themeProvider.textColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  TextButton(
+                    onPressed: _finishOnboarding,
+                    child: Text('Skip',
+                        style: TextStyle(
+                            color: primaryColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15)),
+                  ),
+                ],
               ),
             ),
             Expanded(

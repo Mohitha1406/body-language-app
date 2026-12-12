@@ -214,18 +214,17 @@ class _ConfidenceJournalScreenState extends State<ConfidenceJournalScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = AppThemeProvider.of(context).primaryColor;
-    final isDark = AppThemeProvider.of(context).isDarkMode;
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
-    final textColor = isDark ? Colors.white : const Color(0xFF1A1A2E);
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
+    final isDark = themeProvider.isDarkMode;
+    final textColor = themeProvider.textColor;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
+      backgroundColor: themeProvider.scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Confidence Journal',
             style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: primaryColor,
+        backgroundColor: themeProvider.headerColor,
         foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
@@ -288,17 +287,7 @@ class _ConfidenceJournalScreenState extends State<ConfidenceJournalScreen> {
 
                     return Container(
                       margin: const EdgeInsets.only(bottom: 16),
-                      decoration: BoxDecoration(
-                        color: cardColor,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.04),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
+                      decoration: themeProvider.softCardDecoration(radius: 16),
                       child: IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

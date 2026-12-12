@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 import 'history_screen.dart';
 import 'reset_password_screen.dart';
+import 'theme_provider.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -249,7 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           }
                         },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A73E8),
+                    backgroundColor: AppThemeProvider.of(context).primaryColor,
                     foregroundColor: Colors.white,
                   ),
                   child: isSending
@@ -270,8 +271,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
+    final isDark = themeProvider.isDarkMode;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FF),
+      backgroundColor: themeProvider.scaffoldBackgroundColor,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(28),
@@ -281,39 +286,35 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 40),
               // Logo
               Center(
-                child: Container(
-                  width: 80, height: 80,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF1A73E8), Color(0xFF00E5FF)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Image.asset(
+                    'assets/icon/confidai_logo.png',
+                    width: 88,
+                    height: 88,
+                    fit: BoxFit.cover,
                   ),
-                  child: const Icon(Icons.accessibility_new_rounded,
-                      color: Colors.white, size: 44),
                 ),
               ),
               const SizedBox(height: 20),
-              const Center(
-                child: Text('Body Language AI',
+              Center(
+                child: Text('ConfidAI',
                     style: TextStyle(
-                        color: Color(0xFF0F172A),
-                        fontSize: 24,
+                        color: themeProvider.textColor,
+                        fontSize: 26,
                         fontWeight: FontWeight.bold)),
               ),
-              const Center(
+              Center(
                 child: Text('Analyze. Improve. Confidence.',
                     style: TextStyle(
-                        color: Color(0xFF64748B), fontSize: 13)),
+                        color: themeProvider.subTextColor, fontSize: 13)),
               ),
               const SizedBox(height: 40),
 
               // Toggle Login/Signup
               Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
+                  color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -328,7 +329,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           decoration: BoxDecoration(
                             color: _isLogin
-                                ? const Color(0xFF1A73E8)
+                                ? themeProvider.primaryColor
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -352,7 +353,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           decoration: BoxDecoration(
                             color: !_isLogin
-                                ? const Color(0xFF1A73E8)
+                                ? themeProvider.primaryColor
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -456,8 +457,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                        color: Color(0xFF1A73E8), width: 2),
+                    borderSide: BorderSide(
+                        color: themeProvider.primaryColor, width: 2),
                   ),
                 ),
               ),
@@ -467,10 +468,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   alignment: Alignment.centerRight,
                   child: GestureDetector(
                     onTap: _showForgotPasswordDialog,
-                    child: const Text(
+                    child: Text(
                       'Forgot Password?',
                       style: TextStyle(
-                        color: Color(0xFF1A73E8),
+                        color: themeProvider.primaryColor,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -511,7 +512,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _submit,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A73E8),
+                    backgroundColor: themeProvider.primaryColor,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
@@ -565,8 +566,8 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-            color: Color(0xFF1A73E8), width: 2),
+        borderSide: BorderSide(
+            color: AppThemeProvider.of(context).primaryColor, width: 2),
       ),
     );
   }

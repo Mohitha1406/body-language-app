@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
+import 'theme_provider.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
   final String email;
@@ -132,8 +133,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final themeProvider = AppThemeProvider.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFF04091A),
+      backgroundColor: themeProvider.headerColor,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(28),
@@ -146,8 +148,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF1A73E8), Color(0xFF00E5FF)],
+                    gradient: LinearGradient(
+                      colors: [
+                        themeProvider.primaryColor,
+                        themeProvider.accentColor,
+                      ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -207,7 +212,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide:
-                        const BorderSide(color: Color(0xFF1A73E8), width: 2),
+                        BorderSide(color: themeProvider.primaryColor, width: 2),
                   ),
                 ),
               ),
@@ -259,7 +264,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _verify,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A73E8),
+                    backgroundColor: themeProvider.primaryColor,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
@@ -289,7 +294,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     style: TextStyle(
                       color: (_cooldownSeconds > 0 || _isResending)
                           ? Colors.white30
-                          : const Color(0xFF1A73E8),
+                          : themeProvider.accentColor,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

@@ -12,7 +12,9 @@ import 'package:confidai/main.dart';
 
 void main() {
   testWidgets('App load test', (WidgetTester tester) async {
-    await tester.pumpWidget(const MyApp(isLoggedIn: false));
+    await tester.pumpWidget(
+      const MyApp(isLoggedIn: false, hasSeenOnboarding: true),
+    );
     expect(find.byType(MaterialApp), findsOneWidget);
   });
 }

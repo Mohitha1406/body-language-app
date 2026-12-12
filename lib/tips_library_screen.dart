@@ -153,8 +153,11 @@ class _TipsLibraryScreenState extends State<TipsLibraryScreen> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF1A73E8), Color(0xFF0D47A1)],
+                gradient: LinearGradient(
+                  colors: [
+                    primaryColor,
+                    AppThemeProvider.of(context).accentColor,
+                  ],
                 ),
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -193,17 +196,7 @@ class _TipsLibraryScreenState extends State<TipsLibraryScreen> {
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    )
-                  ],
-                ),
+                decoration: AppThemeProvider.of(context).softCardDecoration(radius: 14),
                 child: Theme(
                   data: Theme.of(context).copyWith(
                     dividerColor: Colors.transparent,

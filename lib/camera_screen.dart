@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:camera/camera.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -33,6 +34,9 @@ class _CameraScreenState extends State<CameraScreen> {
   String? _errorMessage;
 
   bool _isInterviewMode = false;
+  bool _showFramingGuide = true;
+  List<String> _customCasualPrompts = [];
+  List<String> _customInterviewPrompts = [];
 
   final List<String> _casualPrompts = const [
     "Pretend you're introducing yourself to a new team",
@@ -63,8 +67,31 @@ class _CameraScreenState extends State<CameraScreen> {
   void initState() {
     super.initState();
     _currentPrompt = _casualPrompts[Random().nextInt(_casualPrompts.length)];
+    _loadCustomPrompts();
     _warmUpBackend();
     _initCamera();
+  }
+
+  List<String> get _activePrompts => _isInterviewMode
+      ? [..._interviewPrompts, ..._customInterviewPrompts]
+      : [..._casualPrompts, ..._customCasualPrompts];
+
+  Future<void> _loadCustomPrompts() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _customCasualPrompts =
+          prefs.getStringList('custom_casual_prompts') ?? [];
+      _customInterviewPrompts =
+          prefs.getStringList('custom_interview_prompts') ?? [];
+    });
+  }
+
+  Future<void> _saveCustomPrompts() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('custom_casual_prompts', _customCasualPrompts);
+    await prefs.setStringList(
+        'custom_interview_prompts', _customInterviewPrompts);
   }
 
   void _warmUpBackend() {
@@ -76,7 +103,7 @@ class _CameraScreenState extends State<CameraScreen> {
   }
 
   void _shufflePrompt() {
-    final activeList = _isInterviewMode ? _interviewPrompts : _casualPrompts;
+    final activeList = _activePrompts;
     final random = Random();
     String nextPrompt;
     do {
@@ -92,9 +119,216 @@ class _CameraScreenState extends State<CameraScreen> {
     if (_isInterviewMode == isInterview) return;
     setState(() {
       _isInterviewMode = isInterview;
-      final activeList = _isInterviewMode ? _interviewPrompts : _casualPrompts;
+      final activeList = _activePrompts;
       _currentPrompt = activeList[Random().nextInt(activeList.length)];
     });
+  }
+
+  Future<void> _showCustomPromptsDialog() async {
+    final themeProvider = AppThemeProvider.of(context);
+    final controller = TextEditingController();
+    int? editingIndex;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final targetList = _isInterviewMode
+              ? _customInterviewPrompts
+              : _customCasualPrompts;
+          final modeLabel =
+              _isInterviewMode ? 'Interview Mode' : 'Guided Practice';
+
+          Future<void> addOrUpdatePrompt() async {
+            final text = controller.text.trim();
+            if (text.isEmpty) return;
+            setState(() {
+              if (editingIndex != null) {
+                targetList[editingIndex!] = text;
+                editingIndex = null;
+              } else {
+                targetList.add(text);
+              }
+              _currentPrompt = text;
+            });
+            controller.clear();
+            setDialogState(() {});
+            await _saveCustomPrompts();
+          }
+
+          return AlertDialog(
+            backgroundColor: themeProvider.cardBackgroundColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: themeProvider.cardBorderColor),
+            ),
+            title: Text(
+              'Custom $modeLabel Prompts',
+              style: TextStyle(
+                color: themeProvider.textColor,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            content: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          style: TextStyle(
+                              color: themeProvider.textColor, fontSize: 13),
+                          decoration: InputDecoration(
+                            hintText: 'Add a custom question or prompt...',
+                            hintStyle: TextStyle(
+                                color: themeProvider.subTextColor,
+                                fontSize: 12),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                  color: themeProvider.cardBorderColor),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                  color: themeProvider.cardBorderColor),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                  color: themeProvider.primaryColor,
+                                  width: 1.5),
+                            ),
+                          ),
+                          onSubmitted: (_) => addOrUpdatePrompt(),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: addOrUpdatePrompt,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: themeProvider.primaryColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text(editingIndex != null ? 'Save' : 'Add'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  if (targetList.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        'No custom prompts yet. Add your own questions above to include them in shuffle.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: themeProvider.subTextColor, fontSize: 12),
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 220),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: targetList.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (_, index) {
+                          final item = targetList[index];
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: themeProvider.scaffoldBackgroundColor,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                  color: themeProvider.cardBorderColor),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      setState(() => _currentPrompt = item);
+                                      Navigator.pop(ctx);
+                                    },
+                                    child: Text(
+                                      item,
+                                      style: TextStyle(
+                                        color: themeProvider.textColor,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: Icon(Icons.edit_outlined,
+                                      size: 16,
+                                      color: themeProvider.primaryColor),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  tooltip: 'Edit',
+                                  onPressed: () {
+                                    controller.text = item;
+                                    setDialogState(() => editingIndex = index);
+                                  },
+                                ),
+                                const SizedBox(width: 8),
+                                IconButton(
+                                  icon: Icon(Icons.delete_outline,
+                                      size: 16,
+                                      color: themeProvider.scoreDangerColor),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  tooltip: 'Delete',
+                                  onPressed: () async {
+                                    setState(() {
+                                      targetList.removeAt(index);
+                                      if (editingIndex == index) {
+                                        editingIndex = null;
+                                        controller.clear();
+                                      }
+                                      if (_currentPrompt == item) {
+                                        final active = _activePrompts;
+                                        _currentPrompt = active.first;
+                                      }
+                                    });
+                                    setDialogState(() {});
+                                    await _saveCustomPrompts();
+                                  },
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Done',
+                    style: TextStyle(color: themeProvider.primaryColor)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    controller.dispose();
   }
 
   Future<void> _initCamera() async {
@@ -483,17 +717,17 @@ class _CameraScreenState extends State<CameraScreen> {
     final themeProvider = AppThemeProvider.of(context);
     final primaryColor = themeProvider.primaryColor;
     final isDark = themeProvider.isDarkMode;
-    final surfaceColor = isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF);
-    final bottomChromeColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
-    final textColor = isDark ? Colors.white : const Color(0xFF1A1A2E);
-    final subTextColor = isDark ? Colors.white70 : const Color(0xFF6B7280);
+    final surfaceColor = themeProvider.scaffoldBackgroundColor;
+    final bottomChromeColor = themeProvider.cardBackgroundColor;
+    final textColor = themeProvider.textColor;
+    final subTextColor = themeProvider.subTextColor;
 
     return Scaffold(
       backgroundColor: surfaceColor,
       appBar: AppBar(
         title: const Text('Record Analysis',
             style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: primaryColor,
+        backgroundColor: themeProvider.headerColor,
         foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
@@ -501,6 +735,17 @@ class _CameraScreenState extends State<CameraScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
+          IconButton(
+            icon: Icon(_showFramingGuide
+                ? Icons.person_pin_rounded
+                : Icons.person_off_rounded),
+            tooltip: _showFramingGuide
+                ? 'Hide framing guide'
+                : 'Show framing guide',
+            onPressed: (_isRecording || _countdown > 0 || _isAnalyzing)
+                ? null
+                : () => setState(() => _showFramingGuide = !_showFramingGuide),
+          ),
           if (_cameras != null && _cameras!.length > 1)
             IconButton(
               icon: const Icon(Icons.cameraswitch_rounded),
@@ -538,6 +783,23 @@ class _CameraScreenState extends State<CameraScreen> {
                     ),
                   ),
 
+                if (_showFramingGuide &&
+                    !_isRecording &&
+                    _countdown == 0 &&
+                    !_isAnalyzing &&
+                    !_isLoading &&
+                    _errorMessage == null &&
+                    _isInitialized)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _FramingGuidePainter(
+                          color: themeProvider.accentColor.withOpacity(0.45),
+                        ),
+                      ),
+                    ),
+                  ),
+
                 if (!_isRecording &&
                     _countdown == 0 &&
                     !_isAnalyzing &&
@@ -554,21 +816,11 @@ class _CameraScreenState extends State<CameraScreen> {
                           margin: const EdgeInsets.only(bottom: 8),
                           padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF1E1E1E).withOpacity(0.9)
-                                : Colors.white,
+                            color: themeProvider.cardBackgroundColor
+                                .withOpacity(isDark ? 0.92 : 0.96),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
-                                color: isDark
-                                    ? Colors.white24
-                                    : const Color(0xFFE5E7EB)),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(isDark ? 0.3 : 0.08),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
+                                color: themeProvider.cardBorderColor),
                           ),
                           child: Row(
                             children: [
@@ -766,6 +1018,15 @@ class _CameraScreenState extends State<CameraScreen> {
                                     ),
                                   ],
                                 ),
+                              ),
+                              IconButton(
+                                icon: Icon(
+                                  Icons.edit_note_rounded,
+                                  color: themeProvider.primaryColor,
+                                  size: 20,
+                                ),
+                                onPressed: _showCustomPromptsDialog,
+                                tooltip: 'Manage custom prompts',
                               ),
                               IconButton(
                                 icon: Icon(
@@ -1036,4 +1297,73 @@ class _CameraScreenState extends State<CameraScreen> {
       ),
     );
   }
+}
+
+class _FramingGuidePainter extends CustomPainter {
+  final Color color;
+  const _FramingGuidePainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    final centerX = size.width / 2;
+    final headRadiusX = min(size.width * 0.14, 58.0);
+    final headRadiusY = headRadiusX * 1.24;
+    final headCenterY = size.height * 0.44;
+
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(centerX, headCenterY),
+        width: headRadiusX * 2,
+        height: headRadiusY * 2,
+      ),
+      paint,
+    );
+
+    final shoulderTopY = headCenterY + headRadiusY + 14;
+    final shoulderWidth = min(size.width * 0.62, 260.0);
+    final shoulderBottomY = min(size.height * 0.90, shoulderTopY + 120.0);
+
+    final path = Path()
+      ..moveTo(centerX - shoulderWidth / 2, shoulderBottomY)
+      ..quadraticBezierTo(
+        centerX - shoulderWidth * 0.46,
+        shoulderTopY,
+        centerX - headRadiusX * 0.48,
+        shoulderTopY,
+      )
+      ..moveTo(centerX + headRadiusX * 0.48, shoulderTopY)
+      ..quadraticBezierTo(
+        centerX + shoulderWidth * 0.46,
+        shoulderTopY,
+        centerX + shoulderWidth / 2,
+        shoulderBottomY,
+      );
+    canvas.drawPath(path, paint);
+
+    // Subtle eye-level guide ticks
+    final eyeY = headCenterY - headRadiusY * 0.1;
+    final tickPaint = Paint()
+      ..color = color.withOpacity(0.55)
+      ..strokeWidth = 1.5;
+    canvas.drawLine(
+      Offset(centerX - headRadiusX - 18, eyeY),
+      Offset(centerX - headRadiusX - 6, eyeY),
+      tickPaint,
+    );
+    canvas.drawLine(
+      Offset(centerX + headRadiusX + 6, eyeY),
+      Offset(centerX + headRadiusX + 18, eyeY),
+      tickPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FramingGuidePainter oldDelegate) =>
+      oldDelegate.color != color;
 }

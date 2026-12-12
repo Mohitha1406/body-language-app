@@ -299,16 +299,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final themeProvider = AppThemeProvider.of(context);
     final primaryColor = themeProvider.primaryColor;
     final isDark = themeProvider.isDarkMode;
-    final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
-    final textColor = isDark ? Colors.white : const Color(0xFF1A1A2E);
+    final cardColor = themeProvider.cardBackgroundColor;
+    final textColor = themeProvider.textColor;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
+      backgroundColor: themeProvider.scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Settings',
             style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: primaryColor,
+        backgroundColor: themeProvider.headerColor,
         foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
@@ -359,24 +358,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
 
-            // 2. Accent Color Picker
+            // 2. Palette Picker
             Container(
               padding: const EdgeInsets.all(18),
               margin: const EdgeInsets.only(bottom: 20),
               decoration: BoxDecoration(
                 color: cardColor,
                 borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2)),
-                ],
+                border: Border.all(color: themeProvider.cardBorderColor),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Theme Accent Color',
+                  Text('Theme Palette',
                       style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -385,12 +379,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _colorSwatch(context, 'blue', 'Ocean Blue',
-                          const Color(0xFF1A73E8)),
-                      _colorSwatch(context, 'orange', 'Sunset Orange',
-                          const Color(0xFFC84B31)),
-                      _colorSwatch(context, 'green', 'Forest Green',
-                          const Color(0xFF1B5E20)),
+                      _colorSwatch(context, 'indigo', 'Midnight\nIndigo',
+                          const Color(0xFF4F46E5)),
+                      _colorSwatch(context, 'charcoal', 'Charcoal\n& Gold',
+                          const Color(0xFFD97706)),
+                      _colorSwatch(context, 'teal', 'Deep\nTeal',
+                          const Color(0xFF0F766E)),
                     ],
                   ),
                 ],

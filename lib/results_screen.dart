@@ -1,7 +1,13 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
 import 'theme_provider.dart';
 import 'history_screen.dart';
 
@@ -29,7 +35,10 @@ class ResultsScreen extends StatefulWidget {
 
 class _ResultsScreenState extends State<ResultsScreen> {
   int _userRating = 0;
+  String _username = 'user';
+  String _userName = 'ConfidAI User';
   final _noteController = TextEditingController();
+  final GlobalKey _scorecardKey = GlobalKey();
 
   @override
   void initState() {
@@ -45,19 +54,468 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
   Future<void> _loadRating() async {
     final prefs = await SharedPreferences.getInstance();
+    final uname = (prefs.getString('user_username') ?? '').trim();
+    final fullName = (prefs.getString('user_name') ?? 'ConfidAI User').trim();
     final List<String> raw = prefs.getStringList('sessions') ?? [];
+    int rating = 0;
+    String note = '';
     if (raw.isNotEmpty) {
       final Map<String, dynamic> firstSession =
           jsonDecode(raw.first) as Map<String, dynamic>;
-      final rating = firstSession['rating'] as int? ?? 0;
-      final note = firstSession['note'] as String? ?? '';
+      rating = firstSession['rating'] as int? ?? 0;
+      note = firstSession['note'] as String? ?? '';
+    }
+    if (mounted) {
+      setState(() {
+        _userRating = rating;
+        _noteController.text = note;
+        _userName = fullName.isNotEmpty ? fullName : 'ConfidAI User';
+        _username = uname.isNotEmpty
+            ? uname
+            : fullName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '');
+      });
+    }
+  }
+
+  String _formattedToday() {
+    final now = DateTime.now();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return '${now.day.toString().padLeft(2, '0')} ${months[now.month - 1]} ${now.year}';
+  }
+
+  Future<void> _shareScorecardPng() async {
+    try {
+      final boundary = _scorecardKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final ui.Image image = await boundary.toImage(pixelRatio: 3.0);
+      final ByteData? byteData =
+          await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) return;
+      final Uint8List pngBytes = byteData.buffer.asUint8List();
+
+      await Share.shareXFiles(
+        [
+          XFile.fromData(
+            pngBytes,
+            mimeType: 'image/png',
+            name: 'confidai_scorecard.png',
+          ),
+        ],
+        text:
+            'My ConfidAI Confidence Scorecard: ${widget.confidenceScore.toInt()}% (${_getScoreLabel()})',
+      );
+    } catch (e) {
       if (mounted) {
-        setState(() {
-          _userRating = rating;
-          _noteController.text = note;
-        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not export PNG: $e')),
+        );
       }
     }
+  }
+
+  Future<void> _shareScorecardPdf() async {
+    try {
+      final pdf = pw.Document();
+      final dateStr = _formattedToday();
+      final handle = '@${_username.isNotEmpty ? _username : 'confidai'}';
+      final overall = widget.confidenceScore.toInt();
+      final posture = widget.postureScore.toInt();
+      final head = widget.headStabilityScore.toInt();
+      final gesture = widget.gestureScore.toInt();
+
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          build: (pw.Context ctx) {
+            return pw.Container(
+              padding: const pw.EdgeInsets.all(28),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Container(
+                    padding: const pw.EdgeInsets.all(20),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#0F172A'),
+                      borderRadius: pw.BorderRadius.circular(14),
+                    ),
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              'ConfidAI Scorecard',
+                              style: pw.TextStyle(
+                                color: PdfColors.white,
+                                fontSize: 22,
+                                fontWeight: pw.FontWeight.bold,
+                              ),
+                            ),
+                            pw.SizedBox(height: 4),
+                            pw.Text(
+                              '$_userName  •  $handle',
+                              style: pw.TextStyle(
+                                color: PdfColor.fromHex('#06B6D4'),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                        pw.Text(
+                          dateStr,
+                          style: const pw.TextStyle(
+                            color: PdfColors.grey300,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pw.SizedBox(height: 24),
+                  pw.Container(
+                    width: double.infinity,
+                    padding: const pw.EdgeInsets.all(22),
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(
+                        color: PdfColor.fromHex('#E2E8F0'),
+                        width: 1,
+                      ),
+                      borderRadius: pw.BorderRadius.circular(12),
+                    ),
+                    child: pw.Column(
+                      children: [
+                        pw.Text(
+                          '$overall%',
+                          style: pw.TextStyle(
+                            fontSize: 44,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColor.fromHex('#4F46E5'),
+                          ),
+                        ),
+                        pw.SizedBox(height: 4),
+                        pw.Text(
+                          '${_getScoreLabel()} Confidence Level',
+                          style: pw.TextStyle(
+                            fontSize: 14,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColor.fromHex('#0F172A'),
+                          ),
+                        ),
+                        pw.SizedBox(height: 20),
+                        pw.Row(
+                          mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
+                          children: [
+                            _pdfMetricBox('Posture', '$posture%'),
+                            _pdfMetricBox('Head Stability', '$head%'),
+                            _pdfMetricBox('Gestures', '$gesture%'),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (widget.feedback.isNotEmpty) ...[
+                    pw.SizedBox(height: 22),
+                    pw.Text(
+                      'Key Coaching Insights',
+                      style: pw.TextStyle(
+                        fontSize: 14,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColor.fromHex('#0F172A'),
+                      ),
+                    ),
+                    pw.SizedBox(height: 8),
+                    ...widget.feedback.take(4).map(
+                          (f) => pw.Padding(
+                            padding: const pw.EdgeInsets.only(bottom: 6),
+                            child: pw.Bullet(
+                              text: f,
+                              style: const pw.TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      );
+
+      await Printing.sharePdf(
+        bytes: await pdf.save(),
+        filename: 'confidai_scorecard.pdf',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not export PDF: $e')),
+        );
+      }
+    }
+  }
+
+  pw.Widget _pdfMetricBox(String label, String value) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      decoration: pw.BoxDecoration(
+        color: PdfColor.fromHex('#F8FAFC'),
+        borderRadius: pw.BorderRadius.circular(8),
+        border: pw.Border.all(color: PdfColor.fromHex('#E2E8F0')),
+      ),
+      child: pw.Column(
+        children: [
+          pw.Text(
+            value,
+            style: pw.TextStyle(
+              fontSize: 18,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColor.fromHex('#0F172A'),
+            ),
+          ),
+          pw.SizedBox(height: 4),
+          pw.Text(
+            label,
+            style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showShareScorecardSheet() {
+    final themeProvider = AppThemeProvider.of(context);
+    final handle = '@${_username.isNotEmpty ? _username : 'confidai'}';
+    final dateStr = _formattedToday();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: themeProvider.cardBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Shareable Confidence Scorecard',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: themeProvider.textColor,
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(Icons.close, color: themeProvider.textColor),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            RepaintBoundary(
+              key: _scorecardKey,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      themeProvider.headerColor,
+                      themeProvider.primaryColor,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: themeProvider.accentColor.withOpacity(0.5),
+                    width: 1,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.asset(
+                                'assets/icon/confidai_logo.png',
+                                width: 30,
+                                height: 30,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'ConfidAI',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          dateStr,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      handle,
+                      style: TextStyle(
+                        color: themeProvider.accentColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '${widget.confidenceScore.toInt()}%',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 42,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.16),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              _getScoreLabel(),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.22),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          _cardMetric(
+                              'Posture', '${widget.postureScore.toInt()}%'),
+                          _cardMetric('Head',
+                              '${widget.headStabilityScore.toInt()}%'),
+                          _cardMetric(
+                              'Gestures', '${widget.gestureScore.toInt()}%'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _shareScorecardPng,
+                    icon: const Icon(Icons.image_rounded, size: 18),
+                    label: const Text('Share PNG',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: themeProvider.primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _shareScorecardPdf,
+                    icon: Icon(Icons.picture_as_pdf_rounded,
+                        size: 18, color: themeProvider.primaryColor),
+                    label: Text('Export PDF',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: themeProvider.primaryColor)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      side: BorderSide(color: themeProvider.primaryColor),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () {
+                final String label = _getScoreLabel();
+                final String shareText =
+                    'I scored ${widget.confidenceScore.toInt()}% on ConfidAI ($handle) - $label Level! Posture ${widget.postureScore.toInt()}% · Head ${widget.headStabilityScore.toInt()}% · Gestures ${widget.gestureScore.toInt()}%';
+                Share.share(shareText);
+              },
+              icon: Icon(Icons.text_snippet_outlined,
+                  size: 16, color: themeProvider.subTextColor),
+              label: Text('Share Text Summary',
+                  style: TextStyle(
+                      color: themeProvider.subTextColor, fontSize: 13)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _cardMetric(String label, String value) {
+    return Column(
+      children: [
+        Text(value,
+            style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold)),
+        const SizedBox(height: 2),
+        Text(label,
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
+      ],
+    );
   }
 
   Future<void> _updateNote(String note) async {
@@ -168,12 +626,12 @@ class _ResultsScreenState extends State<ResultsScreen> {
     final primaryColor = AppThemeProvider.of(context).primaryColor;
     final isDark = AppThemeProvider.of(context).isDarkMode;
 
+    final themeProvider = AppThemeProvider.of(context);
     return Scaffold(
-      backgroundColor:
-          isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
+      backgroundColor: themeProvider.scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Analysis Results'),
-        backgroundColor: primaryColor,
+        backgroundColor: themeProvider.headerColor,
         foregroundColor: Colors.white,
         elevation: 0,
         automaticallyImplyLeading: false,
@@ -214,16 +672,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(32),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withOpacity(0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4)),
-                ],
-              ),
+              decoration: themeProvider.softCardDecoration(radius: 20),
               child: Column(
                 children: [
                   const Text('Confidence Score',
@@ -435,14 +884,9 @@ class _ResultsScreenState extends State<ResultsScreen> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: () {
-                  final String label = _getScoreLabel();
-                  final String shareText =
-                      "I scored ${widget.confidenceScore.toInt()}% on ConfidAI - $label Level! 💪\nAnalyze your body language with ConfidAI!";
-                  Share.share(shareText);
-                },
+                onPressed: _showShareScorecardSheet,
                 icon: const Icon(Icons.share_rounded),
-                label: const Text('Share Results',
+                label: const Text('Share Scorecard (PNG / PDF)',
                     style: TextStyle(
                         fontSize: 16, fontWeight: FontWeight.bold)),
                 style: ElevatedButton.styleFrom(

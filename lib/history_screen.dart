@@ -423,9 +423,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
       ),
       body: _loading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(
-                  color: Color(0xFF1A73E8)))
+                  color: primaryColor))
           : _sessions.isEmpty
               ? const Center(
                   child: Column(
@@ -515,16 +515,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
-                              BoxShadow(
-                                  color: Colors.black.withOpacity(0.05),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2)),
-                            ],
-                          ),
+                          decoration: AppThemeProvider.of(context).softCardDecoration(radius: 14),
                           child: Row(
                             children: [
                               Container(

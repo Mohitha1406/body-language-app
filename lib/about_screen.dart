@@ -6,14 +6,14 @@ class AboutScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = AppThemeProvider.of(context).primaryColor;
-    final isDark = AppThemeProvider.of(context).isDarkMode;
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
+      backgroundColor: themeProvider.scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('About App'),
-        backgroundColor: primaryColor,
+        backgroundColor: themeProvider.headerColor,
         foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
@@ -28,45 +28,35 @@ class AboutScreen extends StatelessWidget {
             const SizedBox(height: 20),
 
             // App Logo
-            Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF1A73E8), Color(0xFF00E5FF)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                      color: const Color(0xFF1A73E8).withOpacity(0.3),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8)),
-                ],
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Image.asset(
+                'assets/icon/confidai_logo.png',
+                width: 100,
+                height: 100,
+                fit: BoxFit.cover,
               ),
-              child: const Icon(Icons.accessibility_new_rounded,
-                  color: Colors.white, size: 56),
             ),
             const SizedBox(height: 16),
-            const Text('Body Language AI',
+            Text('ConfidAI',
                 style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1A1A2E))),
+                    color: themeProvider.textColor)),
             const SizedBox(height: 4),
-            const Text('Version 1.0.0',
-                style: TextStyle(fontSize: 13, color: Colors.grey)),
+            Text('Version 1.0.0',
+                style: TextStyle(fontSize: 13, color: themeProvider.subTextColor)),
             const SizedBox(height: 4),
-            const Text('Analyze. Improve. Confidence.',
+            Text('Analyze. Improve. Confidence.',
                 style: TextStyle(
                     fontSize: 13,
-                    color: Color(0xFF1A73E8),
-                    fontWeight: FontWeight.w500)),
+                    color: primaryColor,
+                    fontWeight: FontWeight.w600)),
             const SizedBox(height: 32),
 
             // Developer Info
             _infoCard(
+              context: context,
               icon: Icons.person_rounded,
               title: 'Developer',
               content: 'PAPUDESI MOHITHA\nB.Tech AI & Data Science\nSIMATS School Of Engineering, Chennai',
@@ -75,6 +65,7 @@ class AboutScreen extends StatelessWidget {
 
             // About Project
             _infoCard(
+              context: context,
               icon: Icons.info_outline_rounded,
               title: 'About Project',
               content:
@@ -84,14 +75,16 @@ class AboutScreen extends StatelessWidget {
 
             // Tech Stack
             _infoCard(
+              context: context,
               icon: Icons.code_rounded,
               title: 'Technology Stack',
-              content: '• Flutter (Android App)\n• MediaPipe (AI Pose Estimation)\n• OpenCV (Video Processing)\n• Python FastAPI (Backend)\n• Firebase (Data Storage)',
+              content: '• Flutter (Android App)\n• MediaPipe (AI Pose Estimation)\n• OpenCV (Video Processing)\n• Python FastAPI (Backend)\n• Firebase & Supabase',
             ),
             const SizedBox(height: 12),
 
             // Features
             _infoCard(
+              context: context,
               icon: Icons.star_rounded,
               title: 'Key Features',
               content: '• Real camera recording\n• AI body language analysis\n• Confidence Score (0–100%)\n• Personalized feedback\n• Session history tracking\n• Progress monitoring',
@@ -100,6 +93,7 @@ class AboutScreen extends StatelessWidget {
 
             // Planned Future Enhancements
             _infoCard(
+              context: context,
               icon: Icons.auto_awesome_rounded,
               title: 'Planned Future Enhancements',
               content: '• Voice tone and vocal confidence analysis (planned)\n• Real-time posture correction alerts\n• Multi-speaker group presentation analysis\n• Real-time skeleton overlay synced to session playback (planned)',
@@ -108,6 +102,7 @@ class AboutScreen extends StatelessWidget {
 
             // Contact
             _infoCard(
+              context: context,
               icon: Icons.email_outlined,
               title: 'Contact',
               content: 'SIMATS School Of Engineering\nChennai, Tamil Nadu, India\nB.Tech AI & Data Science',
@@ -115,11 +110,11 @@ class AboutScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             // Tech pills
-            const Text('Built With',
+            Text('Built With',
                 style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1A1A2E))),
+                    color: themeProvider.textColor)),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -148,23 +143,17 @@ class AboutScreen extends StatelessWidget {
   }
 
   Widget _infoCard({
+    required BuildContext context,
     required IconData icon,
     required String title,
     required String content,
   }) {
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 8,
-              offset: const Offset(0, 2)),
-        ],
-      ),
+      decoration: themeProvider.softCardDecoration(radius: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -172,10 +161,10 @@ class AboutScreen extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: const Color(0xFF1A73E8).withOpacity(0.1),
+              color: primaryColor.withOpacity(0.1),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, color: const Color(0xFF1A73E8), size: 20),
+            child: Icon(icon, color: primaryColor, size: 20),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -183,15 +172,15 @@ class AboutScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF1A1A2E))),
+                        color: themeProvider.textColor)),
                 const SizedBox(height: 6),
                 Text(content,
                     style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey[600],
+                        color: themeProvider.subTextColor,
                         height: 1.6)),
               ],
             ),

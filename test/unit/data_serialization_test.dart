@@ -159,9 +159,9 @@ void main() {
     // ----------------------------------------------------
     // THEME PROVIDER STATE TESTS (20 tests)
     // ----------------------------------------------------
-    test('DATA-021: ThemeProvider default blue accent color', () {
+    test('DATA-021: ThemeProvider default indigo accent color', () {
       final provider = ThemeProvider();
-      expect(provider.accentName, equals('blue'));
+      expect(provider.accentName, equals('indigo'));
     });
 
     test('DATA-022: ThemeProvider default dark mode setting is false', () {
@@ -169,41 +169,41 @@ void main() {
       expect(provider.isDarkMode, isFalse);
     });
 
-    test('DATA-023: Switch accent color to orange', () async {
+    test('DATA-023: Switch accent color to charcoal (legacy orange maps to charcoal)', () async {
       final provider = ThemeProvider();
       await provider.setAccentColor('orange');
-      expect(provider.accentName, equals('orange'));
+      expect(provider.accentName, equals('charcoal'));
     });
 
-    test('DATA-024: Switch accent color to green', () async {
+    test('DATA-024: Switch accent color to teal (legacy green maps to teal)', () async {
       final provider = ThemeProvider();
       await provider.setAccentColor('green');
-      expect(provider.accentName, equals('green'));
+      expect(provider.accentName, equals('teal'));
     });
 
-    test('DATA-025: Switch accent color to blue', () async {
+    test('DATA-025: Switch accent color to indigo (legacy blue maps to indigo)', () async {
       final provider = ThemeProvider();
-      await provider.setAccentColor('orange');
+      await provider.setAccentColor('charcoal');
       await provider.setAccentColor('blue');
-      expect(provider.accentName, equals('blue'));
+      expect(provider.accentName, equals('indigo'));
     });
 
-    test('DATA-026: Primary color for blue accent (0xFF1A73E8)', () async {
+    test('DATA-026: Primary color for indigo accent (0xFF4F46E5)', () async {
       final provider = ThemeProvider();
-      await provider.setAccentColor('blue');
-      expect(provider.primaryColor.value, equals(0xFF1A73E8));
+      await provider.setAccentColor('indigo');
+      expect(provider.primaryColor.value, equals(0xFF4F46E5));
     });
 
-    test('DATA-027: Primary color for orange accent (0xFFC84B31)', () async {
+    test('DATA-027: Primary color for charcoal accent (0xFFD97706)', () async {
       final provider = ThemeProvider();
-      await provider.setAccentColor('orange');
-      expect(provider.primaryColor.value, equals(0xFFC84B31));
+      await provider.setAccentColor('charcoal');
+      expect(provider.primaryColor.value, equals(0xFFD97706));
     });
 
-    test('DATA-028: Primary color for green accent (0xFF1B5E20)', () async {
+    test('DATA-028: Primary color for teal accent (0xFF0F766E)', () async {
       final provider = ThemeProvider();
-      await provider.setAccentColor('green');
-      expect(provider.primaryColor.value, equals(0xFF1B5E20));
+      await provider.setAccentColor('teal');
+      expect(provider.primaryColor.value, equals(0xFF0F766E));
     });
 
     test('DATA-029: Toggle dark mode from false to true', () async {
@@ -219,10 +219,10 @@ void main() {
       expect(provider.isDarkMode, isFalse);
     });
 
-    test('DATA-031: Invalid accent name falls back to blue primary color', () async {
+    test('DATA-031: Invalid accent name falls back to indigo primary color', () async {
       final provider = ThemeProvider();
       await provider.setAccentColor('unknown_color');
-      expect(provider.primaryColor.value, equals(0xFF1A73E8));
+      expect(provider.primaryColor.value, equals(0xFF4F46E5));
     });
 
     test('DATA-032: ThemeData brightness matches dark mode false', () {
@@ -238,13 +238,13 @@ void main() {
 
     test('DATA-034: ThemeData scaffold background in light mode', () {
       final provider = ThemeProvider();
-      expect(provider.themeData.scaffoldBackgroundColor.value, equals(0xFFF5F7FF));
+      expect(provider.themeData.scaffoldBackgroundColor.value, equals(0xFFF8FAFC));
     });
 
     test('DATA-035: ThemeData scaffold background in dark mode', () async {
       final provider = ThemeProvider();
       await provider.setDarkMode(true);
-      expect(provider.themeData.scaffoldBackgroundColor.value, equals(0xFF121212));
+      expect(provider.themeData.scaffoldBackgroundColor.value, equals(0xFF0F172A));
     });
 
     test('DATA-036: ThemeProvider listener notification count on accent change', () async {
@@ -281,11 +281,11 @@ void main() {
 
     test('DATA-040: ThemeProvider rapid color switching integrity', () async {
       final provider = ThemeProvider();
-      await provider.setAccentColor('orange');
-      await provider.setAccentColor('green');
-      await provider.setAccentColor('blue');
-      await provider.setAccentColor('orange');
-      expect(provider.accentName, equals('orange'));
+      await provider.setAccentColor('charcoal');
+      await provider.setAccentColor('teal');
+      await provider.setAccentColor('indigo');
+      await provider.setAccentColor('charcoal');
+      expect(provider.accentName, equals('charcoal'));
     });
 
     test('DATA-041: JSON encoding of special characters in note field', () {
@@ -309,7 +309,7 @@ void main() {
 
     test('DATA-044: ThemeProvider initial state verification from SharedPreferences', () async {
       final provider = ThemeProvider();
-      expect(provider.accentName, equals('blue'));
+      expect(provider.accentName, equals('indigo'));
       expect(provider.isDarkMode, isFalse);
     });
 
@@ -338,10 +338,10 @@ void main() {
       expect(provider.isDarkMode, isTrue);
     });
 
-    test('DATA-049: ThemeProvider setting accent color orange persists value', () async {
+    test('DATA-049: ThemeProvider setting accent color charcoal persists value', () async {
       final provider = ThemeProvider();
-      await provider.setAccentColor('orange');
-      expect(provider.accentName, equals('orange'));
+      await provider.setAccentColor('charcoal');
+      expect(provider.accentName, equals('charcoal'));
     });
 
     test('DATA-050: JSON deserialization safely handles unknown keys', () {

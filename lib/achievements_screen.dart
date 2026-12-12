@@ -35,8 +35,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = AppThemeProvider.of(context).primaryColor;
-    final isDark = AppThemeProvider.of(context).isDarkMode;
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
+    final isDark = themeProvider.isDarkMode;
 
     final totalSessions = _sessions.length;
     final bestScore = _sessions.isEmpty
@@ -93,11 +94,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final unlockedCount = badges.where((b) => b['unlocked'] as bool).length;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
+      backgroundColor: themeProvider.scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Achievements',
             style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: primaryColor,
+        backgroundColor: themeProvider.headerColor,
         foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
@@ -115,8 +116,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF1A73E8), Color(0xFF0D47A1)],
+                      gradient: LinearGradient(
+                        colors: [
+                          primaryColor,
+                          AppThemeProvider.of(context).accentColor,
+                        ],
                       ),
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -194,19 +198,12 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       return Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: themeProvider.cardBackgroundColor,
                           borderRadius: BorderRadius.circular(16),
                           border: isUnlocked
                               ? Border.all(
-                                  color: color.withOpacity(0.3), width: 1.5)
-                              : Border.all(color: Colors.grey.withOpacity(0.15)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.04),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            )
-                          ],
+                                  color: color.withOpacity(0.45), width: 1.5)
+                              : Border.all(color: themeProvider.cardBorderColor),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
