@@ -73,11 +73,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         'color': themeProvider.scoreWarningColor,
       },
       {
-        'title': 'Star 4 · 10 Sessions',
+        'title': 'Dedicated 10',
         'desc': 'Complete 10 total analyses',
-        'icon': Icons.star_rounded,
+        'icon': Icons.psychology_rounded,
         'unlocked': totalSessions >= 10,
-        'color': themeProvider.scoreWarningColor,
+        'color': themeProvider.accentColor,
       },
       {
         'title': 'First Session',

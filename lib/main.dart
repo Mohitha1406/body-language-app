@@ -2835,11 +2835,6 @@ class _PracticeActivitySectionState extends State<PracticeActivitySection> {
               desc: '85% alignment',
               earned: bestPosture >= 85,
             ),
-            (
-              label: '10 Sessions',
-              desc: '10 analyses',
-              earned: widget.sessions.length >= 10,
-            ),
           ];
           final earnedCount = stars.where((s) => s.earned).length;
 
@@ -2869,7 +2864,7 @@ class _PracticeActivitySectionState extends State<PracticeActivitySection> {
                       ],
                     ),
                     Text(
-                      '$earnedCount / 4 Stars',
+                      '$earnedCount / 3 Stars',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -3757,7 +3752,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int _totalSessions = 0;
   int _bestScore = -1;
   int _avgScore = -1;
-  List<Map<String, dynamic>> _parsedSessions = [];
 
   @override
   void initState() {
@@ -3783,16 +3777,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     int bestScore = -1;
     int avgScore = -1;
-    List<Map<String, dynamic>> parsedSessions = [];
     if (raw.isNotEmpty) {
-      parsedSessions =
+      final sessions =
           raw.map((s) => jsonDecode(s) as Map<String, dynamic>).toList();
-      bestScore = parsedSessions
+      bestScore = sessions
           .map((s) => (s['score'] as num?)?.toInt() ?? 0)
           .reduce((a, b) => a > b ? a : b);
-      final sum = parsedSessions.fold<int>(
+      final sum = sessions.fold<int>(
           0, (acc, s) => acc + ((s['score'] as num?)?.toInt() ?? 0));
-      avgScore = (sum / parsedSessions.length).round();
+      avgScore = (sum / sessions.length).round();
     }
 
     if (mounted) {
@@ -3816,7 +3809,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _totalSessions = raw.length;
         _bestScore = bestScore;
         _avgScore = avgScore;
-        _parsedSessions = parsedSessions;
       });
     }
   }
@@ -3992,18 +3984,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _avgScore == -1 ? '--' : '$_avgScore%', 'Avg Score'),
                   _profileStat(context, '$_totalSessions', 'Streak'),
                 ],
-              ),
-              const SizedBox(height: 18),
-
-              PracticeActivitySection(
-                sessions: _parsedSessions,
-                onStartChallenge: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const CameraScreen()),
-                  );
-                  _loadUser();
-                },
               ),
               const SizedBox(height: 18),
 

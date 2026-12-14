@@ -59,7 +59,7 @@ class AboutScreen extends StatelessWidget {
               context: context,
               icon: Icons.person_rounded,
               title: 'Developer',
-              content: 'PAPUDESI MOHITHA\nB.Tech AI & Data Science\nSIMATS School Of Engineering, Chennai',
+              content: 'Papudesi Mohitha',
             ),
             const SizedBox(height: 12),
 
@@ -105,7 +105,7 @@ class AboutScreen extends StatelessWidget {
               context: context,
               icon: Icons.email_outlined,
               title: 'Contact',
-              content: 'SIMATS School Of Engineering\nChennai, Tamil Nadu, India\nB.Tech AI & Data Science',
+              content: 'Papudesi Mohitha\nmohithapapudesi14@gmail.com',
             ),
             const SizedBox(height: 24),
 
