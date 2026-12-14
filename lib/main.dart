@@ -2385,7 +2385,7 @@ class HelpSupportScreen extends StatelessWidget {
                       'mohithapapudesi14@gmail.com'),
                   const SizedBox(height: 8),
                   _contactRow(context, Icons.language_rounded,
-                      'confidai-b469a.web.app'),
+                      'presenceai-app.web.app'),
                   const SizedBox(height: 8),
                   _contactRow(context, Icons.code_rounded,
                       'github.com/Mohitha1406/body-language-app'),
