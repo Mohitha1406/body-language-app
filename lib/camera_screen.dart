@@ -34,7 +34,7 @@ class _CameraScreenState extends State<CameraScreen> {
   String? _errorMessage;
 
   bool _isInterviewMode = false;
-  bool _showFramingGuide = true;
+  String _selectedScenario = 'Interview';
   List<String> _customCasualPrompts = [];
   List<String> _customInterviewPrompts = [];
 
@@ -598,6 +598,7 @@ class _CameraScreenState extends State<CameraScreen> {
               gestureScore: gestureScore,
               feedback: aiTips,
               videoPath: videoFile.path,
+              scenario: _selectedScenario,
             ),
           ),
         );
@@ -735,17 +736,6 @@ class _CameraScreenState extends State<CameraScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
-          IconButton(
-            icon: Icon(_showFramingGuide
-                ? Icons.person_pin_rounded
-                : Icons.person_off_rounded),
-            tooltip: _showFramingGuide
-                ? 'Hide framing guide'
-                : 'Show framing guide',
-            onPressed: (_isRecording || _countdown > 0 || _isAnalyzing)
-                ? null
-                : () => setState(() => _showFramingGuide = !_showFramingGuide),
-          ),
           if (_cameras != null && _cameras!.length > 1)
             IconButton(
               icon: const Icon(Icons.cameraswitch_rounded),
@@ -778,23 +768,6 @@ class _CameraScreenState extends State<CameraScreen> {
                           width: 100,
                           height: 100 * _controller!.value.aspectRatio,
                           child: CameraPreview(_controller!),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                if (_showFramingGuide &&
-                    !_isRecording &&
-                    _countdown == 0 &&
-                    !_isAnalyzing &&
-                    !_isLoading &&
-                    _errorMessage == null &&
-                    _isInitialized)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _FramingGuidePainter(
-                          color: themeProvider.accentColor.withOpacity(0.45),
                         ),
                       ),
                     ),
@@ -1137,6 +1110,76 @@ class _CameraScreenState extends State<CameraScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (!_isRecording && _countdown == 0 && !_isAnalyzing) ...[
+                  if (_isInitialized && _errorMessage == null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: themeProvider.scoreSuccessColor.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                            color: themeProvider.scoreSuccessColor
+                                .withOpacity(0.35)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_circle_outline_rounded,
+                              size: 14, color: themeProvider.scoreSuccessColor),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Camera ready · $_selectedScenario Mode',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: themeProvider.scoreSuccessColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: ['Interview', 'Presentation', 'Elevator Pitch']
+                          .map((sc) {
+                        final selected = _selectedScenario == sc;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: ChoiceChip(
+                            label: Text(
+                              sc,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: selected
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                                color: selected ? Colors.white : textColor,
+                              ),
+                            ),
+                            selected: selected,
+                            selectedColor: themeProvider.accentColor,
+                            backgroundColor: surfaceColor,
+                            showCheckmark: false,
+                            side: BorderSide(
+                              color: selected
+                                  ? themeProvider.accentColor
+                                  : themeProvider.cardBorderColor,
+                            ),
+                            onSelected: (v) {
+                              if (v) {
+                                setState(() => _selectedScenario = sc);
+                                _toggleMode(sc == 'Interview');
+                              }
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Text('Select Duration',
                       style: TextStyle(
                           color: subTextColor,
@@ -1297,73 +1340,4 @@ class _CameraScreenState extends State<CameraScreen> {
       ),
     );
   }
-}
-
-class _FramingGuidePainter extends CustomPainter {
-  final Color color;
-  const _FramingGuidePainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-
-    final centerX = size.width / 2;
-    final headRadiusX = min(size.width * 0.14, 58.0);
-    final headRadiusY = headRadiusX * 1.24;
-    final headCenterY = size.height * 0.44;
-
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(centerX, headCenterY),
-        width: headRadiusX * 2,
-        height: headRadiusY * 2,
-      ),
-      paint,
-    );
-
-    final shoulderTopY = headCenterY + headRadiusY + 14;
-    final shoulderWidth = min(size.width * 0.62, 260.0);
-    final shoulderBottomY = min(size.height * 0.90, shoulderTopY + 120.0);
-
-    final path = Path()
-      ..moveTo(centerX - shoulderWidth / 2, shoulderBottomY)
-      ..quadraticBezierTo(
-        centerX - shoulderWidth * 0.46,
-        shoulderTopY,
-        centerX - headRadiusX * 0.48,
-        shoulderTopY,
-      )
-      ..moveTo(centerX + headRadiusX * 0.48, shoulderTopY)
-      ..quadraticBezierTo(
-        centerX + shoulderWidth * 0.46,
-        shoulderTopY,
-        centerX + shoulderWidth / 2,
-        shoulderBottomY,
-      );
-    canvas.drawPath(path, paint);
-
-    // Subtle eye-level guide ticks
-    final eyeY = headCenterY - headRadiusY * 0.1;
-    final tickPaint = Paint()
-      ..color = color.withOpacity(0.55)
-      ..strokeWidth = 1.5;
-    canvas.drawLine(
-      Offset(centerX - headRadiusX - 18, eyeY),
-      Offset(centerX - headRadiusX - 6, eyeY),
-      tickPaint,
-    );
-    canvas.drawLine(
-      Offset(centerX + headRadiusX + 6, eyeY),
-      Offset(centerX + headRadiusX + 18, eyeY),
-      tickPaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _FramingGuidePainter oldDelegate) =>
-      oldDelegate.color != color;
 }

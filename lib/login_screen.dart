@@ -298,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 20),
               Center(
-                child: Text('ConfidAI',
+                child: Text('PresenceAI',
                     style: TextStyle(
                         color: themeProvider.textColor,
                         fontSize: 26,

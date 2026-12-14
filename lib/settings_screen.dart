@@ -36,9 +36,12 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final _oldPasswordController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _obscureOldPassword = true;
   bool _obscurePassword = true;
   bool _isUpdatingPassword = false;
+  String _coachingFocus = 'Balanced';
 
   TimeOfDay _reminderTime = const TimeOfDay(hour: 9, minute: 0);
   static const String _liveWebAppUrl = 'https://confidai-b469a.web.app';
@@ -51,6 +54,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    _oldPasswordController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -59,10 +63,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final prefs = await SharedPreferences.getInstance();
     final hour = prefs.getInt('reminder_hour') ?? 9;
     final minute = prefs.getInt('reminder_minute') ?? 0;
+    final focus = prefs.getString('coaching_focus') ?? 'Balanced';
 
     if (mounted) {
       setState(() {
         _reminderTime = TimeOfDay(hour: hour, minute: minute);
+        _coachingFocus = focus;
       });
     }
   }
@@ -88,10 +94,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _updatePassword() async {
+    final oldPassword = _oldPasswordController.text.trim();
     final newPassword = _passwordController.text.trim();
+    if (oldPassword.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your current password first')),
+      );
+      return;
+    }
     if (newPassword.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password must be at least 6 characters')),
+        const SnackBar(content: Text('New password must be at least 6 characters')),
+      );
+      return;
+    }
+    if (newPassword == oldPassword) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('New password must be different from current password')),
       );
       return;
     }
@@ -99,10 +119,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _isUpdatingPassword = true);
 
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final email = Supabase.instance.client.auth.currentUser?.email ??
+          prefs.getString('user_email') ??
+          '';
+      if (email.isEmpty) {
+        throw const AuthException('Could not find signed-in account email');
+      }
+
+      // Verify current (old) password before updating
+      await Supabase.instance.client.auth.signInWithPassword(
+        email: email,
+        password: oldPassword,
+      );
+
       await Supabase.instance.client.auth.updateUser(
         UserAttributes(password: newPassword),
       );
       if (mounted) {
+        _oldPasswordController.clear();
         _passwordController.clear();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Password updated successfully!')),
@@ -110,8 +145,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
     } on AuthException catch (e) {
       if (mounted) {
+        final msg = e.message.toLowerCase().contains('invalid login')
+            ? 'Current password is incorrect'
+            : 'Error: ${e.message}';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: ${e.message}')),
+          SnackBar(content: Text(msg)),
         );
       }
     } catch (e) {
@@ -160,7 +198,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final List<String> rawSessions = prefs.getStringList('sessions') ?? [];
 
     final buffer = StringBuffer();
-    buffer.writeln('=== CONFIDAI USER PROFILE ===');
+    buffer.writeln('=== PRESENCEAI USER PROFILE ===');
     buffer.writeln('Name,Email,Phone');
     buffer.writeln('"$name","$email","$phone"');
     buffer.writeln();
@@ -187,7 +225,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     Share.share(
       buffer.toString(),
-      subject: 'ConfidAI_User_Data_Export.csv',
+      subject: 'PresenceAI_User_Data_Export.csv',
     );
   }
 
@@ -358,162 +396,225 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
 
-            // 2. Palette Picker
+            // 2. Theme Palette & Coaching Selector
             Container(
               padding: const EdgeInsets.all(18),
               margin: const EdgeInsets.only(bottom: 20),
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: themeProvider.cardBorderColor),
-              ),
+              decoration: themeProvider.softCardDecoration(radius: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Theme Palette',
+                  Text('Appearance & Coaching',
                       style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
                           color: textColor)),
                   const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _colorSwatch(context, 'indigo', 'Midnight\nIndigo',
-                          const Color(0xFF4F46E5)),
-                      _colorSwatch(context, 'charcoal', 'Charcoal\n& Gold',
-                          const Color(0xFFD97706)),
-                      _colorSwatch(context, 'teal', 'Deep\nTeal',
-                          const Color(0xFF0F766E)),
+                  DropdownButtonFormField<String>(
+                    value: themeProvider.accentName,
+                    dropdownColor: cardColor,
+                    style: TextStyle(color: textColor, fontSize: 14),
+                    decoration: InputDecoration(
+                      labelText: 'Theme Palette',
+                      labelStyle: TextStyle(color: themeProvider.subTextColor),
+                      prefixIcon:
+                          Icon(Icons.palette_outlined, color: primaryColor),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide:
+                            BorderSide(color: themeProvider.cardBorderColor),
+                      ),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'indigo',
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                                radius: 7,
+                                backgroundColor: Color(0xFF4F46E5)),
+                            SizedBox(width: 10),
+                            Text('Midnight Indigo & Cyan'),
+                          ],
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'charcoal',
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                                radius: 7,
+                                backgroundColor: Color(0xFFD97706)),
+                            SizedBox(width: 10),
+                            Text('Executive Charcoal & Gold'),
+                          ],
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'teal',
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                                radius: 7,
+                                backgroundColor: Color(0xFF0F766E)),
+                            SizedBox(width: 10),
+                            Text('Deep Teal'),
+                          ],
+                        ),
+                      ),
                     ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        themeProvider.setAccentColor(val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    value: _coachingFocus,
+                    dropdownColor: cardColor,
+                    style: TextStyle(color: textColor, fontSize: 14),
+                    decoration: InputDecoration(
+                      labelText: 'Coaching Style',
+                      labelStyle: TextStyle(color: themeProvider.subTextColor),
+                      prefixIcon:
+                          Icon(Icons.psychology_outlined, color: primaryColor),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide:
+                            BorderSide(color: themeProvider.cardBorderColor),
+                      ),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'Balanced',
+                          child: Text('Balanced (All Metrics)')),
+                      DropdownMenuItem(
+                          value: 'Posture First',
+                          child: Text('Posture First (Alignment Focus)')),
+                      DropdownMenuItem(
+                          value: 'Executive Presence',
+                          child: Text('Executive Presence (Strict Feedback)')),
+                    ],
+                    onChanged: (val) async {
+                      if (val != null) {
+                        setState(() => _coachingFocus = val);
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setString('coaching_focus', val);
+                      }
+                    },
                   ),
                 ],
               ),
             ),
 
-            // 3. Live Web Application Link
-            Container(
-              padding: const EdgeInsets.all(18),
-              margin: const EdgeInsets.only(bottom: 20),
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.language_rounded,
-                          color: primaryColor, size: 22),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Live Web Application',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: textColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Access your ConfidAI Body Language analysis web app online:',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF2A2A3C)
-                          : const Color(0xFFEEF2FF),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: primaryColor.withOpacity(0.3)),
-                    ),
-                    child: Row(
+            // 3. Live Web Application Link (Mobile only)
+            if (!kIsWeb)
+              Container(
+                padding: const EdgeInsets.all(18),
+                margin: const EdgeInsets.only(bottom: 20),
+                decoration: themeProvider.softCardDecoration(radius: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Icon(Icons.link_rounded, color: primaryColor, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: SelectableText(
-                            _liveWebAppUrl,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: primaryColor,
-                            ),
+                        Icon(Icons.language_rounded,
+                            color: primaryColor, size: 22),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Live Web Application',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: textColor,
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.copy_rounded, size: 18),
-                          tooltip: 'Copy Link',
-                          color: primaryColor,
-                          onPressed: () async {
-                            await Clipboard.setData(
-                              const ClipboardData(text: _liveWebAppUrl),
-                            );
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                      'Live web app link copied to clipboard!'),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                            }
-                          },
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _launchLiveWebApp,
-                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                      label: const Text(
-                        'Open Live Web App',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Access your PresenceAI Body Language analysis web app online:',
+                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF2A2A3C)
+                            : const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(10),
+                        border:
+                            Border.all(color: primaryColor.withOpacity(0.3)),
                       ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                      child: Row(
+                        children: [
+                          Icon(Icons.link_rounded,
+                              color: primaryColor, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SelectableText(
+                              _liveWebAppUrl,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: primaryColor,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.copy_rounded, size: 18),
+                            tooltip: 'Copy Link',
+                            color: primaryColor,
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                const ClipboardData(text: _liveWebAppUrl),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'Live web app link copied to clipboard!'),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _launchLiveWebApp,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: const Text(
+                          'Open Live Web App',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
 
             // 4. Change Password
             Container(
               padding: const EdgeInsets.all(18),
               margin: const EdgeInsets.only(bottom: 20),
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2)),
-                ],
-              ),
+              decoration: themeProvider.softCardDecoration(radius: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -531,10 +632,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 14),
                   TextField(
+                    controller: _oldPasswordController,
+                    obscureText: _obscureOldPassword,
+                    style: TextStyle(color: textColor),
+                    decoration: InputDecoration(
+                      labelText: 'Current (Old) Password',
+                      hintText: 'Enter current password',
+                      prefixIcon: const Icon(Icons.lock_clock_outlined),
+                      suffixIcon: IconButton(
+                        icon: Icon(_obscureOldPassword
+                            ? Icons.visibility_off
+                            : Icons.visibility),
+                        onPressed: () {
+                          setState(() {
+                            _obscureOldPassword = !_obscureOldPassword;
+                          });
+                        },
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
                     controller: _passwordController,
                     obscureText: _obscurePassword,
                     style: TextStyle(color: textColor),
                     decoration: InputDecoration(
+                      labelText: 'New Password',
                       hintText: 'Enter new password',
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(

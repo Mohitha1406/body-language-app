@@ -10,6 +10,7 @@ import 'package:printing/printing.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'theme_provider.dart';
 import 'notifications_service.dart';
 import 'onboarding_screen.dart';
@@ -109,7 +110,7 @@ class _MyAppState extends State<MyApp> {
 
         return MaterialApp(
           navigatorKey: navigatorKey,
-          title: 'ConfidAI',
+          title: 'PresenceAI',
           debugShowCheckedModeBanner: false,
           theme: themeProvider.themeData,
           home: initialHome,
@@ -129,7 +130,7 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   String? _avatarPath;
   String _userName = 'User';
-  String _userSubtitle = 'ConfidAI Companion';
+  String _userSubtitle = 'PresenceAI Coach';
 
   @override
   void initState() {
@@ -143,7 +144,7 @@ class _MainScreenState extends State<MainScreen> {
     final username = prefs.getString('user_username') ?? '';
     final occType = prefs.getString('user_occupation_type') ?? '';
     final avatar = prefs.getString('user_avatar_path');
-    String subtitle = 'ConfidAI Companion';
+    String subtitle = 'PresenceAI Coach';
     if (username.isNotEmpty && occType.isNotEmpty) {
       subtitle = '@$username · $occType';
     } else if (username.isNotEmpty) {
@@ -197,7 +198,7 @@ class _MainScreenState extends State<MainScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ConfidAI'),
+        title: const Text('PresenceAI'),
         backgroundColor: themeProvider.headerColor,
         foregroundColor: Colors.white,
       ),
@@ -275,12 +276,6 @@ class _MainScreenState extends State<MainScreen> {
                     ),
                     const Divider(),
                     _drawerItem(
-                      Icons.settings_rounded,
-                      'Settings',
-                      () => _openFromDrawer(const SettingsScreen()),
-                      primaryColor,
-                    ),
-                    _drawerItem(
                       Icons.notifications_rounded,
                       'Notifications',
                       () => _openFromDrawer(const NotificationsScreen()),
@@ -290,6 +285,12 @@ class _MainScreenState extends State<MainScreen> {
                       Icons.bar_chart_rounded,
                       'Progress Report',
                       () => _openFromDrawer(const ProgressReportScreen()),
+                      primaryColor,
+                    ),
+                    _drawerItem(
+                      Icons.settings_rounded,
+                      'Settings',
+                      () => _openFromDrawer(const SettingsScreen()),
                       primaryColor,
                     ),
                     _drawerItem(
@@ -335,29 +336,96 @@ class _MainScreenState extends State<MainScreen> {
 }
 
 // ── NOTIFICATIONS & SETTINGS SCREEN ────────────────────────────────
-class NotificationsScreen extends StatelessWidget {
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  List<Map<String, String>> _notifications = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRealNotifications();
+  }
+
+  Future<void> _loadRealNotifications() async {
+    await HistoryScreen.restoreSessionsForCurrentUser();
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList('sessions') ?? [];
+    final sessions =
+        raw.map((s) => jsonDecode(s) as Map<String, dynamic>).toList();
+
+    final list = <Map<String, String>>[];
+    if (sessions.isEmpty) {
+      list.add({
+        'icon': '👋',
+        'title': 'Welcome to PresenceAI',
+        'body':
+            'Record your first 15-second session to unlock your personal body language baseline and star milestones.',
+        'time': 'Today',
+      });
+    } else {
+      final latest = sessions.first;
+      final latestScore = (latest['score'] as num?)?.toInt() ?? 0;
+      final latestDate = (latest['date'] ?? 'Recent').toString();
+      list.add({
+        'icon': '📊',
+        'title': 'Latest Analysis: $latestScore%',
+        'body':
+            'Posture ${(latest['posture_score'] as num?)?.toInt() ?? latestScore}% · Head ${(latest['head_stability_score'] as num?)?.toInt() ?? latestScore}% · Gestures ${(latest['gesture_score'] as num?)?.toInt() ?? latestScore}%',
+        'time': latestDate,
+      });
+
+      if (sessions.length >= 2) {
+        final prevScore = (sessions[1]['score'] as num?)?.toInt() ?? 0;
+        final diff = latestScore - prevScore;
+        if (diff > 0) {
+          list.add({
+            'icon': '📈',
+            'title': 'Score Improved (+$diff%)',
+            'body':
+                'Your confidence score jumped from $prevScore% to $latestScore% compared to your previous take.',
+            'time': latestDate,
+          });
+        }
+      }
+
+      if (sessions.length >= 3) {
+        list.add({
+          'icon': '⭐',
+          'title': 'Milestone Progress',
+          'body':
+              'You have completed ${sessions.length} practice sessions. Check your Star Milestones on the Home screen!',
+          'time': 'Active',
+        });
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _notifications = list;
+        _loading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final themeProvider = AppThemeProvider.of(context);
     final primaryColor = themeProvider.primaryColor;
-    final isDark = themeProvider.isDarkMode;
-
-    final notifications = [
-      {'icon': '🎯', 'title': 'Practice Reminder', 'body': 'You haven\'t practiced today. Record a session to keep your streak!', 'time': '2 hours ago'},
-      {'icon': '🏆', 'title': 'New Achievement', 'body': 'Congratulations! You completed 3 sessions this week.', 'time': 'Yesterday'},
-      {'icon': '💡', 'title': 'Tip of the Day', 'body': 'Maintain eye contact for at least 60% of your presentation for maximum impact.', 'time': '2 days ago'},
-      {'icon': '📈', 'title': 'Progress Update', 'body': 'Your posture score improved by 15% compared to last week. Keep it up!', 'time': '3 days ago'},
-      {'icon': '🎉', 'title': 'Welcome to ConfidAI', 'body': 'Start your first analysis to get your baseline confidence score.', 'time': '1 week ago'},
-    ];
+    final notifications = _notifications;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
+      backgroundColor: themeProvider.scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Notifications',
             style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: primaryColor,
+        backgroundColor: themeProvider.headerColor,
         foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
@@ -365,34 +433,27 @@ class NotificationsScreen extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-
-            Text('Recent Notifications',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF1A1A2E))),
-            const SizedBox(height: 12),
-            ...notifications.map((n) => Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2)),
-                    ],
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+      body: _loading
+          ? Center(child: CircularProgressIndicator(color: primaryColor))
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Activity & Alerts',
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: themeProvider.textColor)),
+                  const SizedBox(height: 12),
+                  ...notifications.map((n) => Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(16),
+                        decoration:
+                            themeProvider.softCardDecoration(radius: 14),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                       Container(
                         width: 44,
                         height: 44,
@@ -416,22 +477,18 @@ class NotificationsScreen extends StatelessWidget {
                                     style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 14,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF1A1A2E))),
+                                        color: themeProvider.textColor)),
                                 Text(n['time']!,
                                     style: TextStyle(
                                         fontSize: 11,
-                                        color: Colors.grey[500])),
+                                        color: themeProvider.subTextColor)),
                               ],
                             ),
                             const SizedBox(height: 4),
                             Text(n['body']!,
                                 style: TextStyle(
                                     fontSize: 12,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : Colors.grey[600],
+                                    color: themeProvider.subTextColor,
                                     height: 1.4)),
                           ],
                         ),
@@ -1044,8 +1101,9 @@ class _ProgressReportScreenState
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = AppThemeProvider.of(context).primaryColor;
-    final isDark = AppThemeProvider.of(context).isDarkMode;
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
+    final isDark = themeProvider.isDarkMode;
 
     final avgScore = _sessions.isEmpty
         ? 0
@@ -1106,18 +1164,16 @@ class _ProgressReportScreenState
             ),
             const SizedBox(height: 24),
 
+            // Skill Radar & Sub-Score Breakdown
+            if (_sessions.isNotEmpty) ...[
+              _buildSkillRadarCard(context, themeProvider),
+              const SizedBox(height: 24),
+            ],
+
             // Performance Level
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 8)
-                ],
-              ),
+              decoration: themeProvider.softCardDecoration(radius: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1334,6 +1390,123 @@ class _ProgressReportScreenState
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSkillRadarCard(
+      BuildContext context, ThemeProvider themeProvider) {
+    final count = _sessions.length;
+    final avgPosture = count == 0
+        ? 0.0
+        : _sessions.fold<double>(
+                0,
+                (acc, s) =>
+                    acc +
+                    ((s['posture_score'] ?? s['score'] ?? 0) as num)
+                        .toDouble()) /
+            count;
+    final avgHead = count == 0
+        ? 0.0
+        : _sessions.fold<double>(
+                0,
+                (acc, s) =>
+                    acc +
+                    ((s['head_stability_score'] ?? s['score'] ?? 0) as num)
+                        .toDouble()) /
+            count;
+    final avgGesture = count == 0
+        ? 0.0
+        : _sessions.fold<double>(
+                0,
+                (acc, s) =>
+                    acc +
+                    ((s['gesture_score'] ?? s['score'] ?? 0) as num)
+                        .toDouble()) /
+            count;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: themeProvider.softCardDecoration(radius: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Skill Radar Breakdown',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+              color: themeProvider.textColor,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              SizedBox(
+                width: 140,
+                height: 140,
+                child: CustomPaint(
+                  painter: _SkillRadarPainter(
+                    posture: (avgPosture / 100).clamp(0.0, 1.0),
+                    head: (avgHead / 100).clamp(0.0, 1.0),
+                    gesture: (avgGesture / 100).clamp(0.0, 1.0),
+                    primaryColor: themeProvider.primaryColor,
+                    accentColor: themeProvider.accentColor,
+                    gridColor: themeProvider.cardBorderColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _skillMiniRow('Posture', avgPosture.round(),
+                        themeProvider.primaryColor, themeProvider),
+                    const SizedBox(height: 10),
+                    _skillMiniRow('Head Stability', avgHead.round(),
+                        themeProvider.accentColor, themeProvider),
+                    const SizedBox(height: 10),
+                    _skillMiniRow('Gestures', avgGesture.round(),
+                        themeProvider.scoreSuccessColor, themeProvider),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _skillMiniRow(
+      String label, int value, Color color, ThemeProvider themeProvider) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: themeProvider.textColor)),
+            Text('$value%',
+                style: TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.bold, color: color)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: (value / 100).clamp(0.0, 1.0),
+            minHeight: 6,
+            backgroundColor: color.withOpacity(0.14),
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1558,8 +1731,9 @@ class SessionDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = AppThemeProvider.of(context).primaryColor;
-    final isDark = AppThemeProvider.of(context).isDarkMode;
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
+    final isDark = themeProvider.isDarkMode;
 
     final double overallScore = (session['score'] as num?)?.toDouble() ?? 0.0;
     final double postureScore =
@@ -2055,8 +2229,9 @@ class HelpSupportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = AppThemeProvider.of(context).primaryColor;
-    final isDark = AppThemeProvider.of(context).isDarkMode;
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
+    final isDark = themeProvider.isDarkMode;
 
     final faqs = [
       {
@@ -2628,6 +2803,147 @@ class _PracticeActivitySectionState extends State<PracticeActivitySection> {
             ],
           ),
         ),
+        const SizedBox(height: 14),
+
+        // Achievements · Star Milestones (synced with AchievementsScreen)
+        Builder(builder: (context) {
+          final bestScore = widget.sessions.isEmpty
+              ? 0
+              : widget.sessions
+                  .map((s) => (s['score'] as num?)?.toInt() ?? 0)
+                  .reduce((a, b) => a > b ? a : b);
+          final bestPosture = widget.sessions.isEmpty
+              ? 0
+              : widget.sessions
+                  .map((s) =>
+                      ((s['posture_score'] ?? s['score'] ?? 0) as num).toInt())
+                  .reduce((a, b) => a > b ? a : b);
+
+          final stars = [
+            (
+              label: '3-Day Streak',
+              desc: 'Practice 3 days',
+              earned: streak >= 3 || widget.sessions.length >= 3,
+            ),
+            (
+              label: 'Score 80%+',
+              desc: 'Hit 80% score',
+              earned: bestScore >= 80,
+            ),
+            (
+              label: 'Posture 85%+',
+              desc: '85% alignment',
+              earned: bestPosture >= 85,
+            ),
+            (
+              label: '10 Sessions',
+              desc: '10 analyses',
+              earned: widget.sessions.length >= 10,
+            ),
+          ];
+          final earnedCount = stars.where((s) => s.earned).length;
+
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: themeProvider.softCardDecoration(radius: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.star_rounded,
+                            color: themeProvider.scoreWarningColor, size: 20),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Star Milestones',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: themeProvider.textColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '$earnedCount / 4 Stars',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: themeProvider.primaryColor,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: stars.map((st) {
+                    return Expanded(
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: st.earned
+                              ? themeProvider.scoreWarningColor
+                                  .withOpacity(0.12)
+                              : themeProvider.scaffoldBackgroundColor,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: st.earned
+                                ? themeProvider.scoreWarningColor
+                                    .withOpacity(0.5)
+                                : themeProvider.cardBorderColor,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              st.earned
+                                  ? Icons.star_rounded
+                                  : Icons.star_border_rounded,
+                              color: st.earned
+                                  ? themeProvider.scoreWarningColor
+                                  : themeProvider.subTextColor,
+                              size: 22,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              st.label,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: st.earned
+                                    ? themeProvider.textColor
+                                    : themeProvider.subTextColor,
+                              ),
+                            ),
+                            Text(
+                              st.desc,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: themeProvider.subTextColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          );
+        }),
       ],
     );
   }
@@ -2653,6 +2969,98 @@ class _PracticeActivitySectionState extends State<PracticeActivitySection> {
       ),
     );
   }
+}
+
+class _SkillRadarPainter extends CustomPainter {
+  final double posture;
+  final double head;
+  final double gesture;
+  final Color primaryColor;
+  final Color accentColor;
+  final Color gridColor;
+
+  const _SkillRadarPainter({
+    required this.posture,
+    required this.head,
+    required this.gesture,
+    required this.primaryColor,
+    required this.accentColor,
+    required this.gridColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2 + 6);
+    final radius = math.min(size.width, size.height) * 0.40;
+    const angles = [-math.pi / 2, math.pi / 6, 5 * math.pi / 6];
+
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+
+    for (final factor in [0.33, 0.66, 1.0]) {
+      final path = Path();
+      for (int i = 0; i < 3; i++) {
+        final r = radius * factor;
+        final pt = Offset(
+          center.dx + r * math.cos(angles[i]),
+          center.dy + r * math.sin(angles[i]),
+        );
+        if (i == 0) {
+          path.moveTo(pt.dx, pt.dy);
+        } else {
+          path.lineTo(pt.dx, pt.dy);
+        }
+      }
+      path.close();
+      canvas.drawPath(path, gridPaint);
+    }
+
+    for (final a in angles) {
+      canvas.drawLine(
+        center,
+        Offset(center.dx + radius * math.cos(a), center.dy + radius * math.sin(a)),
+        gridPaint,
+      );
+    }
+
+    final vals = [posture, head, gesture];
+    final dataPath = Path();
+    for (int i = 0; i < 3; i++) {
+      final r = radius * vals[i].clamp(0.1, 1.0);
+      final pt = Offset(
+        center.dx + r * math.cos(angles[i]),
+        center.dy + r * math.sin(angles[i]),
+      );
+      if (i == 0) {
+        dataPath.moveTo(pt.dx, pt.dy);
+      } else {
+        dataPath.lineTo(pt.dx, pt.dy);
+      }
+    }
+    dataPath.close();
+
+    canvas.drawPath(
+      dataPath,
+      Paint()
+        ..color = primaryColor.withOpacity(0.24)
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawPath(
+      dataPath,
+      Paint()
+        ..color = accentColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SkillRadarPainter oldDelegate) =>
+      oldDelegate.posture != posture ||
+      oldDelegate.head != head ||
+      oldDelegate.gesture != gesture;
 }
 
 class HomeScreen extends StatefulWidget {
@@ -2862,8 +3270,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = AppThemeProvider.of(context).primaryColor;
-    final isDark = AppThemeProvider.of(context).isDarkMode;
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
+    final isDark = themeProvider.isDarkMode;
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF5F7FF),
@@ -3482,8 +3891,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = AppThemeProvider.of(context).primaryColor;
-    final isDark = AppThemeProvider.of(context).isDarkMode;
+    final themeProvider = AppThemeProvider.of(context);
+    final primaryColor = themeProvider.primaryColor;
+    final isDark = themeProvider.isDarkMode;
     final cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
     final textColor = isDark ? Colors.white : const Color(0xFF1A1A2E);
     final goalProgress = _bestScore > 0
@@ -3615,28 +4025,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('Bio',
                             style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
                                 color: textColor)),
-                        GestureDetector(
-                          onTap: () async {
-                            final updated = await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => const EditProfileScreen()),
-                            );
-                            if (updated == true) _loadUser();
-                          },
-                          child: Text('Edit',
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: primaryColor)),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -3700,62 +4094,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 18),
-
-              // Quick Access Links
-              _quickLinkTile(
-                context,
-                Icons.edit_rounded,
-                'Edit Profile Details',
-                'Update name, @username, studying/job, bio & goal',
-                () async {
-                  final updated = await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const EditProfileScreen()),
-                  );
-                  if (updated == true) _loadUser();
-                },
-              ),
-              _quickLinkTile(
-                context,
-                Icons.edit_note_rounded,
-                'Confidence Journal',
-                'View and add personal practice reflections',
-                () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const ConfidenceJournalScreen()),
-                  );
-                },
-              ),
-              _quickLinkTile(
-                context,
-                Icons.bar_chart_rounded,
-                'Progress Report',
-                'Track confidence trends across sessions',
-                () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const ProgressReportScreen()),
-                  );
-                },
-              ),
-              _quickLinkTile(
-                context,
-                Icons.emoji_events_outlined,
-                'Achievements',
-                'Check unlocked badges and milestones',
-                () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const AchievementsScreen()),
-                  );
-                },
               ),
             ],
           ),

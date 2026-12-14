@@ -38,7 +38,7 @@ class AboutScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            Text('ConfidAI',
+            Text('PresenceAI',
                 style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,

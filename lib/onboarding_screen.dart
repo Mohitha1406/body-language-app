@@ -21,7 +21,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       'icon': Icons.psychology_rounded,
       'title': 'Master Body Language',
       'desc':
-          'ConfidAI analyzes your posture, head stability, and hand gestures in real time using advanced AI.',
+          'PresenceAI analyzes your posture, head stability, and hand gestures in real time using advanced AI.',
     },
     {
       'icon': Icons.videocam_rounded,
@@ -80,7 +80,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        'ConfidAI',
+                        'PresenceAI',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,

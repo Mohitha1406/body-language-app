@@ -18,6 +18,7 @@ class ResultsScreen extends StatefulWidget {
   final double gestureScore;
   final List<String> feedback;
   final String? videoPath;
+  final String scenario;
 
   const ResultsScreen({
     super.key,
@@ -27,6 +28,7 @@ class ResultsScreen extends StatefulWidget {
     this.gestureScore = 0.0,
     required this.feedback,
     this.videoPath,
+    this.scenario = 'Practice',
   });
 
   @override
@@ -36,7 +38,8 @@ class ResultsScreen extends StatefulWidget {
 class _ResultsScreenState extends State<ResultsScreen> {
   int _userRating = 0;
   String _username = 'user';
-  String _userName = 'ConfidAI User';
+  String _userName = 'PresenceAI User';
+  int? _baselineOverall;
   final _noteController = TextEditingController();
   final GlobalKey _scorecardKey = GlobalKey();
 
@@ -55,7 +58,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
   Future<void> _loadRating() async {
     final prefs = await SharedPreferences.getInstance();
     final uname = (prefs.getString('user_username') ?? '').trim();
-    final fullName = (prefs.getString('user_name') ?? 'ConfidAI User').trim();
+    final fullName = (prefs.getString('user_name') ?? 'PresenceAI User').trim();
+    final baseline = prefs.getInt('baseline_overall');
     final List<String> raw = prefs.getStringList('sessions') ?? [];
     int rating = 0;
     String note = '';
@@ -69,12 +73,66 @@ class _ResultsScreenState extends State<ResultsScreen> {
       setState(() {
         _userRating = rating;
         _noteController.text = note;
-        _userName = fullName.isNotEmpty ? fullName : 'ConfidAI User';
+        _baselineOverall = baseline;
+        _userName = fullName.isNotEmpty ? fullName : 'PresenceAI User';
         _username = uname.isNotEmpty
             ? uname
             : fullName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '');
       });
     }
+  }
+
+  Future<void> _saveBaseline() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('baseline_overall', widget.confidenceScore.toInt());
+    await prefs.setInt('baseline_posture', widget.postureScore.toInt());
+    await prefs.setInt('baseline_head', widget.headStabilityScore.toInt());
+    await prefs.setInt('baseline_gesture', widget.gestureScore.toInt());
+    if (mounted) {
+      setState(() => _baselineOverall = widget.confidenceScore.toInt());
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Personal baseline calibrated from this session!')),
+      );
+    }
+  }
+
+  ({String strength, String habit, String drill}) _buildCoachPlan() {
+    final p = widget.postureScore;
+    final h = widget.headStabilityScore;
+    final g = widget.gestureScore;
+
+    String strength;
+    if (p >= h && p >= g) {
+      strength =
+          'Strong upright posture (${p.toInt()}%) gives you a confident presence.';
+    } else if (h >= p && h >= g) {
+      strength =
+          'Steady head & eye alignment (${h.toInt()}%) projects calm focus.';
+    } else {
+      strength =
+          'Expressive hand gestures (${g.toInt()}%) keep your delivery engaging.';
+    }
+
+    String habit;
+    String drill;
+    if (p <= h && p <= g) {
+      habit = 'Shoulder level dipped slightly (${p.toInt()}% posture).';
+      drill = widget.scenario == 'Interview'
+          ? 'Next 15s Drill: Sit tall with both shoulders relaxed and level before answering.'
+          : 'Next 15s Drill: Plant both feet shoulder-width apart and open your chest.';
+    } else if (h <= p && h <= g) {
+      habit = 'Frequent head movement lowered stability (${h.toInt()}%).';
+      drill =
+          'Next 15s Drill: Fix your gaze on the camera lens for full sentences before glancing away.';
+    } else {
+      habit = 'Minimal hand visibility (${g.toInt()}% gestures).';
+      drill = widget.scenario == 'Interview'
+          ? 'Next 15s Drill: Use controlled, chest-level hand gestures to emphasize key points.'
+          : 'Next 15s Drill: Frame both hands above waist height during your opening hook.';
+    }
+
+    return (strength: strength, habit: habit, drill: drill);
   }
 
   String _formattedToday() {
@@ -102,11 +160,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
           XFile.fromData(
             pngBytes,
             mimeType: 'image/png',
-            name: 'confidai_scorecard.png',
+            name: 'presenceai_scorecard.png',
           ),
         ],
         text:
-            'My ConfidAI Confidence Scorecard: ${widget.confidenceScore.toInt()}% (${_getScoreLabel()})',
+            'My PresenceAI Confidence Scorecard: ${widget.confidenceScore.toInt()}% (${_getScoreLabel()})',
       );
     } catch (e) {
       if (mounted) {
@@ -121,7 +179,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     try {
       final pdf = pw.Document();
       final dateStr = _formattedToday();
-      final handle = '@${_username.isNotEmpty ? _username : 'confidai'}';
+      final handle = '@${_username.isNotEmpty ? _username : 'presenceai'}';
       final overall = widget.confidenceScore.toInt();
       final posture = widget.postureScore.toInt();
       final head = widget.headStabilityScore.toInt();
@@ -149,7 +207,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                           crossAxisAlignment: pw.CrossAxisAlignment.start,
                           children: [
                             pw.Text(
-                              'ConfidAI Scorecard',
+                              'PresenceAI Scorecard',
                               style: pw.TextStyle(
                                 color: PdfColors.white,
                                 fontSize: 22,
@@ -248,7 +306,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
       await Printing.sharePdf(
         bytes: await pdf.save(),
-        filename: 'confidai_scorecard.pdf',
+        filename: 'presenceai_scorecard.pdf',
       );
     } catch (e) {
       if (mounted) {
@@ -289,7 +347,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
   void _showShareScorecardSheet() {
     final themeProvider = AppThemeProvider.of(context);
-    final handle = '@${_username.isNotEmpty ? _username : 'confidai'}';
+    final handle = '@${_username.isNotEmpty ? _username : 'presenceai'}';
     final dateStr = _formattedToday();
 
     showModalBottomSheet(
@@ -360,7 +418,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                             ),
                             const SizedBox(width: 8),
                             const Text(
-                              'ConfidAI',
+                              'PresenceAI',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
@@ -488,7 +546,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
               onPressed: () {
                 final String label = _getScoreLabel();
                 final String shareText =
-                    'I scored ${widget.confidenceScore.toInt()}% on ConfidAI ($handle) - $label Level! Posture ${widget.postureScore.toInt()}% · Head ${widget.headStabilityScore.toInt()}% · Gestures ${widget.gestureScore.toInt()}%';
+                    'I scored ${widget.confidenceScore.toInt()}% on PresenceAI ($handle) - $label Level! Posture ${widget.postureScore.toInt()}% · Head ${widget.headStabilityScore.toInt()}% · Gestures ${widget.gestureScore.toInt()}%';
                 Share.share(shareText);
               },
               icon: Icon(Icons.text_snippet_outlined,
@@ -499,6 +557,42 @@ class _ResultsScreenState extends State<ResultsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _coachRow(
+      String title, String body, Color accent, ThemeProvider themeProvider) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: themeProvider.scaffoldBackgroundColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: themeProvider.cardBorderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              color: accent,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.6,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            body,
+            style: TextStyle(
+              color: themeProvider.textColor,
+              fontSize: 12,
+              height: 1.35,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -858,19 +952,99 @@ class _ResultsScreenState extends State<ResultsScreen> {
             ),
             const SizedBox(height: 24),
 
+            // AI Body Language Coach Summary & Baseline Card
+            Builder(builder: (context) {
+              final plan = _buildCoachPlan();
+              final diff = _baselineOverall != null
+                  ? widget.confidenceScore.toInt() - _baselineOverall!
+                  : null;
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: themeProvider.softCardDecoration(radius: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.auto_awesome_rounded,
+                                color: themeProvider.primaryColor, size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              'AI Coach Plan (${widget.scenario})',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: themeProvider.textColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (diff != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: (diff >= 0
+                                      ? themeProvider.scoreSuccessColor
+                                      : themeProvider.scoreDangerColor)
+                                  .withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${diff >= 0 ? '+$diff' : '$diff'}% vs Baseline',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: diff >= 0
+                                    ? themeProvider.scoreSuccessColor
+                                    : themeProvider.scoreDangerColor,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _coachRow('Top Strength', plan.strength,
+                        themeProvider.scoreSuccessColor, themeProvider),
+                    const SizedBox(height: 8),
+                    _coachRow('#1 Habit to Fix', plan.habit,
+                        themeProvider.scoreWarningColor, themeProvider),
+                    const SizedBox(height: 8),
+                    _coachRow('Next 15s Drill', plan.drill,
+                        themeProvider.primaryColor, themeProvider),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: _saveBaseline,
+                        icon: Icon(Icons.flag_outlined,
+                            size: 16, color: themeProvider.primaryColor),
+                        label: Text(
+                          _baselineOverall == null
+                              ? 'Set as My Baseline'
+                              : 'Update Baseline (${widget.confidenceScore.toInt()}%)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: themeProvider.primaryColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            const SizedBox(height: 20),
+
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withOpacity(0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4)),
-                ],
-              ),
+              decoration: themeProvider.softCardDecoration(radius: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -878,7 +1052,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : const Color(0xFF1A1A2E))),
+                          color: themeProvider.textColor)),
                   const SizedBox(height: 16),
                   ...widget.feedback.map((tip) => _feedbackItem(tip, isDark)),
                 ],

@@ -37,7 +37,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   Widget build(BuildContext context) {
     final themeProvider = AppThemeProvider.of(context);
     final primaryColor = themeProvider.primaryColor;
-    final isDark = themeProvider.isDarkMode;
 
     final totalSessions = _sessions.length;
     final bestScore = _sessions.isEmpty
@@ -45,8 +44,41 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         : _sessions
             .map((s) => (s['score'] as num).toInt())
             .reduce((a, b) => a > b ? a : b);
+    final bestPosture = _sessions.isEmpty
+        ? 0
+        : _sessions
+            .map((s) => ((s['posture_score'] ?? s['score'] ?? 0) as num).toInt())
+            .reduce((a, b) => a > b ? a : b);
 
     final badges = [
+      {
+        'title': 'Star 1 · 3-Day Streak',
+        'desc': 'Practice across 3 sessions/days',
+        'icon': Icons.star_rounded,
+        'unlocked': totalSessions >= 3,
+        'color': themeProvider.scoreWarningColor,
+      },
+      {
+        'title': 'Star 2 · Score 80%+',
+        'desc': 'Reach 80%+ confidence score',
+        'icon': Icons.star_rounded,
+        'unlocked': bestScore >= 80,
+        'color': themeProvider.scoreWarningColor,
+      },
+      {
+        'title': 'Star 3 · Posture 85%+',
+        'desc': 'Achieve 85%+ posture alignment',
+        'icon': Icons.star_rounded,
+        'unlocked': bestPosture >= 85,
+        'color': themeProvider.scoreWarningColor,
+      },
+      {
+        'title': 'Star 4 · 10 Sessions',
+        'desc': 'Complete 10 total analyses',
+        'icon': Icons.star_rounded,
+        'unlocked': totalSessions >= 10,
+        'color': themeProvider.scoreWarningColor,
+      },
       {
         'title': 'First Session',
         'desc': 'Complete your 1st analysis session',
@@ -55,39 +87,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         'color': primaryColor,
       },
       {
-        'title': '3-Day Streak',
-        'desc': 'Complete 3 practice sessions',
-        'icon': Icons.local_fire_department_rounded,
-        'unlocked': totalSessions >= 3,
-        'color': const Color(0xFFEF4444),
-      },
-      {
-        'title': 'Score 75+',
-        'desc': 'Reach a confidence score of 75%',
-        'icon': Icons.emoji_events_rounded,
-        'unlocked': bestScore >= 75,
-        'color': const Color(0xFFF59E0B),
-      },
-      {
         'title': 'Master 90+',
         'desc': 'Reach an expert score of 90%',
         'icon': Icons.workspace_premium_rounded,
         'unlocked': bestScore >= 90,
-        'color': const Color(0xFF8B5CF6),
-      },
-      {
-        'title': 'Dedicated Practitioner',
-        'desc': 'Complete 5 practice sessions',
-        'icon': Icons.fitness_center_rounded,
-        'unlocked': totalSessions >= 5,
-        'color': const Color(0xFF10B981),
-      },
-      {
-        'title': 'Body Language Pro',
-        'desc': 'Complete 10 total sessions',
-        'icon': Icons.psychology_rounded,
-        'unlocked': totalSessions >= 10,
-        'color': const Color(0xFF06B6D4),
+        'color': themeProvider.scoreSuccessColor,
       },
     ];
 
