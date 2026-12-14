@@ -44,7 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _coachingFocus = 'Balanced';
 
   TimeOfDay _reminderTime = const TimeOfDay(hour: 9, minute: 0);
-  static const String _liveWebAppUrl = 'https://presenceai-app.web.app';
+  static const String _liveWebAppUrl = 'https://presence-ai.web.app';
 
   @override
   void initState() {
